@@ -230,3 +230,119 @@ jobs:
         if: always()
         working-directory: tests/mock-server
         run: docker compose down || true
+
+  minimums:
+    name: Read declared minimums
+    runs-on: ubuntu-24.04
+    outputs:
+      php: ${{ steps.read.outputs.php }}
+      wp: ${{ steps.read.outputs.wp }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read Requires PHP and Requires at least from outpost.php
+        id: read
+        run: |
+          php=$(sed -nE 's/^[[:space:]*]*Requires PHP:[[:space:]]*([0-9.]+).*/\1/p' outpost.php | head -n 1)
+          wp=$(sed -nE 's/^[[:space:]*]*Requires at least:[[:space:]]*([0-9.]+).*/\1/p' outpost.php | head -n 1)
+          if [ -z "$php" ] || [ -z "$wp" ]; then
+            echo "::error file=outpost.php::Plugin header is missing Requires PHP or Requires at least"
+            exit 1
+          fi
+          echo "Declared minimum: PHP $php, WordPress $wp"
+          echo "php=$php" >> "$GITHUB_OUTPUT"
+          echo "wp=$wp" >> "$GITHUB_OUTPUT"
+
+  minimum-runtime:
+    name: Minimum runtime (PHP ${{ needs.minimums.outputs.php }}, WP ${{ needs.minimums.outputs.wp }})
+    needs: minimums
+    runs-on: ubuntu-latest
+    # The unit and integration suites on the header's Requires PHP and
+    # Requires at least. wp-env reads WP_ENV_CORE and WP_ENV_PHP_VERSION over
+    # .wp-env.json, so the tests containers run the declared minimums.
+    env:
+      MIN_PHP: ${{ needs.minimums.outputs.php }}
+      MIN_WP: ${{ needs.minimums.outputs.wp }}
+      WP_ENV_CORE: WordPress/WordPress#tags/${{ needs.minimums.outputs.wp }}
+      WP_ENV_PHP_VERSION: ${{ needs.minimums.outputs.php }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Set up PHP ${{ needs.minimums.outputs.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ needs.minimums.outputs.php }}
+          tools: composer:v2
+          coverage: none
+
+      - name: Confirm PHP is the declared minimum
+        run: |
+          echo "Running PHP $(php -r 'echo PHP_VERSION;'), declared minimum $MIN_PHP"
+          [ "$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')" = "$MIN_PHP" ]
+
+      - run: npm ci --no-audit --no-fund
+
+      - run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: PHPUnit unit suite
+        run: composer test:unit
+
+      - name: Start WireMock sidecar
+        working-directory: tests/mock-server
+        run: docker compose up -d
+
+      - name: Wait for WireMock health
+        run: |
+          for i in $(seq 1 24); do
+            if curl -sf http://localhost:8080/__admin/health >/dev/null 2>&1; then
+              echo "WireMock ready after $((i * 5))s"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "WireMock failed to become healthy in 120s"
+          docker compose -f tests/mock-server/docker-compose.yml logs
+          exit 1
+
+      - name: Start wp-env
+        run: npm run wp-env:start
+
+      - name: Confirm the tests environment runs the declared minimums
+        run: |
+          php_in=$(npx wp-env run tests-cli php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;' 2>/dev/null | tail -n 1)
+          wp_in=$(npx wp-env run tests-cli wp core version 2>/dev/null | tail -n 1)
+          echo "tests-cli runs PHP $php_in and WordPress $wp_in, declared minimum PHP $MIN_PHP and WordPress $MIN_WP"
+          [ "$php_in" = "$MIN_PHP" ]
+          case "$wp_in" in
+            "$MIN_WP" | "$MIN_WP".*) ;;
+            *) echo "::error::WordPress $wp_in is not the declared minimum $MIN_WP"; exit 1 ;;
+          esac
+
+      - name: Run integration suite
+        run: npm run test:integration
+
+      - name: wp-env logs (on failure)
+        if: failure()
+        run: |
+          for project in $(docker ps -a --format '{{.Label "com.docker.compose.project"}}' | sort -u | grep -i wp-env || true); do
+            echo "===== $project ====="
+            docker compose --project-name "$project" logs --tail=300 || true
+          done
+
+      - name: WireMock logs (on failure)
+        if: failure()
+        run: docker compose -f tests/mock-server/docker-compose.yml logs --tail=300 || true
+
+      - name: Stop wp-env
+        if: always()
+        run: npm run wp-env:stop || true
+
+      - name: Stop WireMock
+        if: always()
+        working-directory: tests/mock-server
+        run: docker compose down || true
