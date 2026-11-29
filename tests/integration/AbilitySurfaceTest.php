@@ -22,9 +22,13 @@
  *   encryption key option) plus the legacy plaintext user meta, an
  *   Application Password, a session token and its stored SHA-256
  *   verifier. No canary may appear in a schema, description, meta, PHP
- *   result, _doing_it_wrong() notice or REST response (headers included),
- *   with the write abilities switched off (their disabled errors) and
- *   switched on (refusals and allowed dry runs).
+ *   result (every error code's messages and data), _doing_it_wrong() notice
+ *   or REST response as served by WP_REST_Server::serve_request() (status,
+ *   every sent header and the echoed body), with the write abilities
+ *   switched off (their disabled errors) and switched on (refusals and
+ *   allowed dry runs). Each canary is matched raw, JSON-escaped, base64
+ *   (standard and URL-safe), URL-encoded, HTML-escaped and by any
+ *   16-character fragment.
  *   Canary values are never printed; failures name the label only.
  *
  * Needs the Abilities API (WordPress 6.9 or later).
@@ -45,6 +49,7 @@ use WP_Application_Passwords;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
+use WP_REST_Server;
 use WP_Session_Tokens;
 
 final class AbilitySurfaceTest extends TestCase {
@@ -126,6 +131,18 @@ final class AbilitySurfaceTest extends TestCase {
 
 	/** Credential fields seeded for every provider. */
 	private const CREDENTIAL_FIELDS = array( 'access_token', 'refresh_token', 'client_secret', 'api_secret', 'api_token' );
+
+	/**
+	 * Characters every escaping form changes; the matcher self-test puts them
+	 * between runs of 8 hex digits in its control canary.
+	 */
+	private const SPECIAL_CHARACTERS = '/+=&<>"\'';
+
+	/**
+	 * The shortest canary fragment the scan matches. Seeded canaries carry 32
+	 * random hex digits, so any 16 characters of one are unambiguous.
+	 */
+	private const FRAGMENT = 16;
 
 	/** @var array<string, int> Role => user id (anonymous is 0). */
 	private static array $users = array();
@@ -218,6 +235,10 @@ final class AbilitySurfaceTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		global $wp_rest_server;
+		if ( $wp_rest_server instanceof WP_REST_Server && property_exists( $wp_rest_server, 'sent_headers' ) ) {
+			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Drop the recording server.
+		}
 		wp_set_current_user( 0 );
 		foreach ( self::SITE_SCOPE_PROVIDERS as $provider ) {
 			remove_filter( 'outpost_credentials_storage_scope_' . $provider, array( self::class, 'site_scope' ) );
@@ -364,27 +385,29 @@ final class AbilitySurfaceTest extends TestCase {
 
 	public function test_no_secret_reaches_any_ability_output(): void {
 		$this->seed_canaries();
+		$this->use_recording_server();
 		$post_id     = self::$posts['publish'];
 		$meta_before = get_post_meta( $post_id );
 
-		$haystacks = array();
+		$outputs = array();
 		foreach ( $this->outpost_abilities() as $name => $ability ) {
-			$haystacks[ "{$name} definition" ] = (string) wp_json_encode(
-				array(
-					$ability->get_label(),
-					$ability->get_description(),
-					$ability->get_category(),
-					$ability->get_input_schema(),
-					$ability->get_output_schema(),
-					$ability->get_meta(),
-				)
+			$outputs[ "{$name} definition" ] = array(
+				$ability->get_label(),
+				$ability->get_description(),
+				$ability->get_category(),
+				$ability->get_input_schema(),
+				$ability->get_output_schema(),
+				$ability->get_meta(),
 			);
 		}
 
 		// Switched off, every write returns its disabled error; switched on,
 		// refused roles get a refusal and allowed roles a dry-run result.
-		// Writes always run as dry runs here. Core reports a permission
-		// WP_Error through _doing_it_wrong(); those messages are scanned too.
+		// Writes always run as dry runs here. Every REST call goes through
+		// serve_request(), so headers a rest_pre_serve_request callback sends
+		// and the body after rest_pre_echo_response are scanned. Core reports
+		// a permission WP_Error through _doing_it_wrong(); those messages are
+		// scanned too.
 		$notices = array();
 		$capture = static function ( $function_name, $message ) use ( &$notices ): void {
 			$notices[] = $function_name . ' ' . $message;
@@ -401,15 +424,15 @@ final class AbilitySurfaceTest extends TestCase {
 			}
 			foreach ( self::ROLES as $role ) {
 				wp_set_current_user( self::$users[ $role ] );
-				$haystacks[ "REST list as {$role} switch={$state}" ] = $this->rest_blob( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' ) );
+				$outputs[ "REST list as {$role} switch={$state}" ] = $this->serve_http( 'GET', '/wp-abilities/v1/abilities' );
 				foreach ( $this->outpost_abilities() as $name => $ability ) {
-					$where                               = "{$name} as {$role} switch={$state}";
-					$haystacks[ "REST get {$where}" ]    = $this->rest_blob( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/' . $name ) );
-					$result                              = $ability->execute( $this->php_input( $name, $post_id ) );
-					$haystacks[ "PHP execute {$where}" ] = $this->blob( $result );
-					$response                            = rest_do_request( $this->run_request( $name, $post_id ) );
-					$haystacks[ "REST run {$where}" ]    = $this->response_blob( $response );
-					if ( isset( self::SWITCHES[ $name ] ) && is_array( $result ) && 200 === $response->get_status() ) {
+					$where                             = "{$name} as {$role} switch={$state}";
+					$outputs[ "REST get {$where}" ]    = $this->serve_http( 'GET', '/wp-abilities/v1/abilities/' . $name );
+					$result                            = $ability->execute( $this->php_input( $name, $post_id ) );
+					$outputs[ "PHP execute {$where}" ] = $this->as_data( $result );
+					$served                            = $this->serve_run( $name, $post_id );
+					$outputs[ "REST run {$where}" ]    = $served;
+					if ( isset( self::SWITCHES[ $name ] ) && is_array( $result ) && 200 === $served['status'] ) {
 						++$dry_runs;
 					}
 				}
@@ -417,20 +440,65 @@ final class AbilitySurfaceTest extends TestCase {
 		}
 		remove_filter( 'doing_it_wrong_trigger_error', '__return_false' );
 		remove_action( 'doing_it_wrong_run', $capture, 10 );
-		$haystacks['_doing_it_wrong notices'] = implode( "\n", $notices );
+		$outputs['_doing_it_wrong notices'] = $notices;
 		$this->assertSame( 6, $dry_runs, 'Both writes must dry-run for author, editor and administrator in both channels.' );
 		$this->assertSame( $meta_before, get_post_meta( $post_id ), 'The scan must not change the post.' );
 
 		$this->assertGreaterThanOrEqual( 30, count( $this->canaries ), 'Every secret store must hold a canary.' );
-		$leaks = array();
-		foreach ( $this->canaries as $label => $value ) {
-			foreach ( $haystacks as $where => $haystack ) {
-				if ( str_contains( $haystack, $value ) ) {
-					$leaks[] = "{$label} in {$where}";
-				}
-			}
+		$this->assertSame( array(), $this->canary_hits( $outputs, $this->canaries ), 'No seeded secret may appear in an ability output.' );
+	}
+
+	/**
+	 * The matcher finds a canary in each form it claims to, inside a REST
+	 * body, a header and a JSON string, a fragment at any offset including
+	 * the first, and nothing in clean output. The forms are encoded here, not
+	 * read from forms(), and the control puts the characters every escaping
+	 * form changes after each 8 hex digits, so no encoded copy holds a raw
+	 * 16-character window and each form is found only by its own entry.
+	 */
+	public function test_canary_matcher_finds_every_form(): void {
+		$value = '';
+		for ( $i = 0; $i < 4; $i++ ) {
+			$value .= bin2hex( random_bytes( 4 ) ) . self::SPECIAL_CHARACTERS;
 		}
-		$this->assertSame( array(), $leaks, 'No seeded secret may appear in an ability output.' );
+		// phpcs:disable WordPress.PHP.DiscouragedPHPFunctions, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- The encodings under test.
+		$base64  = base64_encode( $value );
+		$encoded = array(
+			'raw'                => $value,
+			'base64'             => $base64,
+			'base64 unpadded'    => rtrim( $base64, '=' ),
+			'base64url'          => strtr( $base64, '+/', '-_' ),
+			'base64url unpadded' => rtrim( strtr( $base64, '+/', '-_' ), '=' ),
+			'rawurlencode'       => rawurlencode( $value ),
+			'urlencode'          => urlencode( $value ),
+			'html'               => htmlspecialchars( $value, ENT_QUOTES ),
+			'html5'              => htmlspecialchars( $value, ENT_QUOTES | ENT_HTML5 ),
+			'json'               => substr( (string) json_encode( $value ), 1, -1 ),
+			'json hex'           => substr( (string) json_encode( $value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ), 1, -1 ),
+			'json u00XX'         => implode( '', array_map( static fn( string $byte ): string => sprintf( '\\u%04x', ord( $byte ) ), str_split( $value ) ) ),
+		);
+		// phpcs:enable
+		$outputs = array();
+		foreach ( $encoded as $form => $text ) {
+			$outputs[ "{$form} in a header" ] = array(
+				'status'  => 200,
+				'headers' => array( 'X-Form' => 'prefix ' . $text . ' suffix' ),
+				'body'    => '',
+			);
+			$outputs[ "{$form} in a body" ]   = array(
+				'status'  => 200,
+				'headers' => array(),
+				'body'    => (string) wp_json_encode( array( 'nested' => wp_json_encode( array( 'value' => $text ) ) ) ),
+			);
+		}
+		$outputs['fragment']       = array( 'error' => 'seen ' . substr( $value, 7, self::FRAGMENT ) . ' here' );
+		$outputs['first fragment'] = array( 'error' => 'seen ' . substr( $value, 0, self::FRAGMENT ) . ' here' );
+		$outputs['clean']          = array( 'error' => 'cnry' . str_repeat( '0', 40 ) );
+
+		$hits = $this->canary_hits( $outputs, array( 'control' => $value ) );
+		foreach ( array_keys( $outputs ) as $where ) {
+			$this->assertSame( 'clean' !== $where, in_array( "canary \"control\" in {$where}", $hits, true ), "Matcher result for {$where}." );
+		}
 	}
 
 	/**
@@ -563,22 +631,229 @@ final class AbilitySurfaceTest extends TestCase {
 		return is_array( $decoded ) ? $decoded : array();
 	}
 
-	private function rest_blob( WP_REST_Request $request ): string {
-		return $this->response_blob( rest_do_request( $request ) );
-	}
+	/**
+	 * Replace the REST server with one that records what serve_request()
+	 * sends instead of sending it. tearDown() drops it.
+	 */
+	private function use_recording_server(): void {
+		global $wp_rest_server;
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The recording server.
+		$wp_rest_server = new class() extends WP_REST_Server {
+			/** @var array<string, string> */
+			public array $sent_headers = array();
 
-	private function response_blob( WP_REST_Response $response ): string {
-		return $response->get_status() . ' ' . wp_json_encode( $response->get_headers() ) . ' ' . wp_json_encode( rest_get_server()->response_to_data( $response, false ) );
+			public int $sent_status = 0;
+
+			// phpcs:disable Squiz.Commenting.FunctionComment.Missing
+			public function send_header( $key, $value ) {
+				$this->sent_headers[ $key ] = $value;
+			}
+
+			public function remove_header( $key ) {
+				unset( $this->sent_headers[ $key ] );
+			}
+
+			protected function set_status( $code ) {
+				$this->sent_status = (int) $code;
+			}
+			// phpcs:enable
+		};
+		do_action( 'rest_api_init', $wp_rest_server );
 	}
 
 	/**
-	 * @param mixed $result An ability result or WP_Error.
+	 * Run an ability over REST through serve_http(), with the input
+	 * run_request() sends.
+	 *
+	 * @return array{status: int, headers: array<string, string>, body: string}
 	 */
-	private function blob( $result ): string {
-		if ( $result instanceof WP_Error ) {
-			return (string) wp_json_encode( array( $result->get_error_codes(), $result->get_error_messages(), $result->get_all_error_data() ) );
+	private function serve_run( string $name, int $post_id ): array {
+		$input    = $this->php_input( $name, $post_id );
+		$readonly = ! empty( wp_get_ability( $name )->get_meta_item( 'annotations' )['readonly'] );
+		if ( $readonly ) {
+			$input = array() === $input ? null : array_map( 'strval', $input );
 		}
-		return (string) wp_json_encode( $result );
+		return $this->serve_http( $readonly ? 'GET' : 'POST', '/wp-abilities/v1/abilities/' . $name . '/run', $input );
+	}
+
+	/**
+	 * Serve a request through WP_REST_Server::serve_request(), the path an
+	 * HTTP client gets, and return what it sends: the status, every header
+	 * (including those a rest_pre_serve_request callback sends) and the echoed
+	 * body (after rest_pre_echo_response).
+	 *
+	 * @param mixed $input Run input: the query for GET, a JSON body otherwise.
+	 * @return array{status: int, headers: array<string, string>, body: string}
+	 */
+	private function serve_http( string $method, string $route, $input = null ): array {
+		// phpcs:disable WordPress.Security.NonceVerification, WordPress.WP.GlobalVariablesOverride, PHPCompatibility.Variables.RemovedPredefinedGlobalVariables
+		global $HTTP_RAW_POST_DATA; // serve_request() reads the body from here.
+		$saved_raw            = $HTTP_RAW_POST_DATA;
+		$server               = rest_get_server();
+		$server->sent_headers = array();
+		$server->sent_status  = 0;
+		$saved                = array( $_GET, $_SERVER );
+
+		$_GET                      = array();
+		$_SERVER['REQUEST_METHOD'] = $method;
+		unset( $_SERVER['CONTENT_TYPE'] );
+		$HTTP_RAW_POST_DATA = '';
+		if ( null !== $input && 'GET' === $method ) {
+			$_GET['input'] = wp_slash( $input );
+		} elseif ( null !== $input ) {
+			$_SERVER['CONTENT_TYPE'] = 'application/json';
+			$HTTP_RAW_POST_DATA      = (string) wp_json_encode( array( 'input' => $input ) );
+		}
+
+		$level = ob_get_level();
+		ob_start();
+		try {
+			$server->serve_request( $route );
+		} finally {
+			// A callback may leave its own buffer open: flush it into ours so its bytes are read.
+			while ( ob_get_level() > $level + 1 ) {
+				ob_end_flush();
+			}
+			$body                   = ob_get_level() > $level ? (string) ob_get_clean() : '';
+			list( $_GET, $_SERVER ) = $saved;
+			$HTTP_RAW_POST_DATA     = $saved_raw;
+		}
+		// phpcs:enable
+		return array(
+			'status'  => $server->sent_status,
+			'headers' => $server->sent_headers,
+			'body'    => $body,
+		);
+	}
+
+	/**
+	 * Flatten a WP_Error so the messages and data of every code are scanned.
+	 *
+	 * @param mixed $result An ability result or WP_Error.
+	 * @return mixed
+	 */
+	private function as_data( $result ) {
+		if ( ! $result instanceof WP_Error ) {
+			return $result;
+		}
+		$flat = array();
+		foreach ( $result->get_error_codes() as $code ) {
+			$flat[] = array( $code, $result->get_error_messages( $code ), $result->get_all_error_data( $code ) );
+		}
+		return $flat;
+	}
+
+	/**
+	 * Where any canary shows up in the outputs. Each canary is compared in a
+	 * bounded set of forms (forms()) and by every 16-character fragment of
+	 * its raw value. Each output is read as its JSON encoding plus every key
+	 * and string in it, with strings that hold JSON decoded the same way, so a
+	 * REST body or a header carrying JSON is read raw too. A lookup keyed by
+	 * each form's first 16 characters keeps the scan to one pass per output.
+	 *
+	 * @param array<string, mixed>  $outputs  Where => output.
+	 * @param array<string, string> $canaries Label => value.
+	 * @return string[] One line per canary and output, naming the label, never the value.
+	 */
+	private function canary_hits( array $outputs, array $canaries ): array {
+		$index = array();
+		foreach ( array_unique( $canaries ) as $label => $value ) {
+			$this->assertGreaterThanOrEqual( self::FRAGMENT, strlen( $value ), "Canary \"{$label}\" is too short to match by fragment." );
+			foreach ( $this->forms( $value ) as $form ) {
+				$index[ substr( $form, 0, self::FRAGMENT ) ][] = array( $label, $form );
+			}
+			$length = strlen( $value );
+			for ( $i = 0; $i + self::FRAGMENT <= $length; $i++ ) {
+				$fragment             = substr( $value, $i, self::FRAGMENT );
+				$index[ $fragment ][] = array( $label, $fragment );
+			}
+		}
+
+		$hits = array();
+		foreach ( $outputs as $where => $output ) {
+			$text = $this->scan_text( $output );
+			$last = strlen( $text ) - self::FRAGMENT;
+			for ( $i = 0; $i <= $last; $i++ ) {
+				foreach ( $index[ substr( $text, $i, self::FRAGMENT ) ] ?? array() as list( $label, $form ) ) {
+					if ( 0 === substr_compare( $text, $form, $i, strlen( $form ) ) ) {
+						$hits[ "{$label}\n{$where}" ] = "canary \"{$label}\" in {$where}";
+					}
+				}
+			}
+		}
+		return array_values( $hits );
+	}
+
+	/**
+	 * The forms of a canary the scan compares: raw; JSON-escaped by
+	 * json_encode() with and without escaped slashes and unicode, with the
+	 * JSON_HEX_* flags, and with every byte as \u00XX; base64, standard and
+	 * URL-safe, with and without padding; URL-encoded (RFC 3986 and form);
+	 * HTML-escaped (HTML 4 and HTML5 quote entities).
+	 *
+	 * @return string[]
+	 */
+	private function forms( string $value ): array {
+		$base64 = base64_encode( $value ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- A form the scan matches.
+		$forms  = array(
+			$value,
+			$base64,
+			rtrim( $base64, '=' ),
+			strtr( $base64, '+/', '-_' ),
+			rtrim( strtr( $base64, '+/', '-_' ), '=' ),
+			rawurlencode( $value ),
+			urlencode( $value ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.urlencode_urlencode -- Form encoding is a form the scan matches.
+			htmlspecialchars( $value, ENT_QUOTES ),
+			htmlspecialchars( $value, ENT_QUOTES | ENT_HTML5 ),
+		);
+		foreach ( array( 0, JSON_UNESCAPED_SLASHES, JSON_UNESCAPED_UNICODE, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) as $flags ) {
+			$forms[] = substr( (string) json_encode( $value, $flags ), 1, -1 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- Each flag set is a form.
+		}
+		foreach ( array( '\\u%04x', '\\u%04X' ) as $format ) {
+			$forms[] = implode( '', array_map( static fn( string $byte ): string => sprintf( $format, ord( $byte ) ), str_split( $value ) ) );
+		}
+		return array_values( array_unique( $forms ) );
+	}
+
+	/**
+	 * One output as text to scan.
+	 *
+	 * @param mixed $output Output.
+	 */
+	private function scan_text( $output ): string {
+		$json = wp_json_encode( $output );
+		if ( false === $json ) {
+			$this->fail( 'An output could not be encoded for the canary scan.' );
+		}
+		$strings = array();
+		$this->collect_strings( json_decode( $json, true ), $strings );
+		return $json . "\n" . implode( "\n", $strings );
+	}
+
+	/**
+	 * Every key and string in a decoded value, decoding strings that hold JSON.
+	 *
+	 * @param mixed    $value   Decoded value.
+	 * @param string[] $strings Collected strings.
+	 */
+	private function collect_strings( $value, array &$strings ): void {
+		if ( is_array( $value ) ) {
+			foreach ( $value as $key => $item ) {
+				$strings[] = (string) $key;
+				$this->collect_strings( $item, $strings );
+			}
+			return;
+		}
+		if ( ! is_string( $value ) ) {
+			return;
+		}
+		$strings[] = $value;
+		if ( in_array( substr( ltrim( $value ), 0, 1 ), array( '{', '[', '"' ), true ) ) {
+			$decoded = json_decode( $value, true );
+			if ( null !== $decoded && $decoded !== $value ) {
+				$this->collect_strings( $decoded, $strings );
+			}
+		}
 	}
 
 	/**
