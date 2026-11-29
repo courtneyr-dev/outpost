@@ -1,0 +1,362 @@
+{
+    "outpost/capture-syndication": {
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "post_id": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "audit_log_id": {
+                    "type": "string"
+                },
+                "silo_url": {
+                    "type": "string"
+                },
+                "confirm_mismatch": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                }
+            },
+            "required": [
+                "post_id",
+                "audit_log_id",
+                "silo_url"
+            ],
+            "additionalProperties": false
+        },
+        "output_schema": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "recorded",
+                        "mismatch_warning",
+                        "dry_run"
+                    ]
+                },
+                "post_id": {
+                    "type": "integer"
+                },
+                "audit_log_id": {
+                    "type": "string"
+                },
+                "platform_id": {
+                    "type": "string"
+                },
+                "silo_url": {
+                    "type": "string"
+                },
+                "written": {
+                    "type": "boolean"
+                },
+                "syndication_links": {
+                    "type": [
+                        "array",
+                        "null"
+                    ],
+                    "items": {
+                        "type": "object"
+                    }
+                }
+            },
+            "required": [
+                "status",
+                "post_id",
+                "audit_log_id",
+                "platform_id",
+                "silo_url",
+                "written",
+                "syndication_links"
+            ]
+        },
+        "readonly": false,
+        "show_in_rest": true,
+        "mcp_public": false
+    },
+    "outpost/get-composer-config": {
+        "input_schema": {
+            "type": "object",
+            "properties": [],
+            "additionalProperties": false,
+            "default": []
+        },
+        "output_schema": {
+            "type": "object",
+            "properties": {
+                "companions": {
+                    "type": "object"
+                },
+                "postFormats": {
+                    "type": [
+                        "array",
+                        "null"
+                    ],
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "xfnRels": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "existingCategories": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "slug": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "slug",
+                            "name"
+                        ]
+                    }
+                },
+                "existingTags": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "slug": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "slug",
+                            "name"
+                        ]
+                    }
+                },
+                "bridgyHostMap": {
+                    "type": "object"
+                },
+                "siteSettings": {
+                    "type": "object",
+                    "properties": {
+                        "bridgyAutoSuggest": {
+                            "type": "boolean"
+                        },
+                        "defaultPostVariant": {
+                            "type": "string"
+                        },
+                        "defaultCategories": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "defaultTags": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "required": [
+                        "bridgyAutoSuggest",
+                        "defaultPostVariant",
+                        "defaultCategories",
+                        "defaultTags"
+                    ]
+                }
+            },
+            "required": [
+                "companions",
+                "postFormats",
+                "xfnRels",
+                "existingCategories",
+                "existingTags",
+                "bridgyHostMap",
+                "siteSettings"
+            ]
+        },
+        "readonly": true,
+        "show_in_rest": true,
+        "mcp_public": true
+    },
+    "outpost/get-share-status": {
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "post_id": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            },
+            "required": [
+                "post_id"
+            ],
+            "additionalProperties": false
+        },
+        "output_schema": {
+            "type": "object",
+            "properties": {
+                "post_id": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "object"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                }
+            },
+            "required": [
+                "post_id",
+                "status",
+                "summary",
+                "entries"
+            ]
+        },
+        "readonly": true,
+        "show_in_rest": true,
+        "mcp_public": true
+    },
+    "outpost/get-syndicate-targets": {
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false,
+            "default": []
+        },
+        "output_schema": {
+            "type": "object",
+            "properties": {
+                "mode_requested": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "mode_applied": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "mode_recognized": {
+                    "type": "boolean"
+                },
+                "chips": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                }
+            },
+            "required": [
+                "mode_requested",
+                "mode_applied",
+                "mode_recognized",
+                "chips"
+            ]
+        },
+        "readonly": true,
+        "show_in_rest": true,
+        "mcp_public": true
+    },
+    "outpost/manual-share": {
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "post_id": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "platform_id": {
+                    "type": "string"
+                },
+                "device": {
+                    "type": "string",
+                    "enum": [
+                        "android",
+                        "ios",
+                        "desktop"
+                    ],
+                    "default": "desktop"
+                },
+                "in_pwa_mode": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                }
+            },
+            "required": [
+                "post_id",
+                "platform_id"
+            ],
+            "additionalProperties": false
+        },
+        "output_schema": {
+            "type": "object",
+            "properties": {
+                "post_id": {
+                    "type": "integer"
+                },
+                "platform_id": {
+                    "type": "string"
+                },
+                "device": {
+                    "type": "string",
+                    "enum": [
+                        "android",
+                        "ios",
+                        "desktop"
+                    ]
+                },
+                "dry_run": {
+                    "type": "boolean"
+                },
+                "written": {
+                    "type": "boolean"
+                },
+                "payload": {
+                    "type": [
+                        "object",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "post_id",
+                "platform_id",
+                "device",
+                "dry_run",
+                "written",
+                "payload"
+            ]
+        },
+        "readonly": false,
+        "show_in_rest": true,
+        "mcp_public": false
+    }
+}
