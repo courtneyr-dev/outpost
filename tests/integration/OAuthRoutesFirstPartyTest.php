@@ -48,6 +48,12 @@ final class OAuthRoutesFirstPartyTest extends TestCase {
 	/** @var array<int, string> */
 	private array $outbound = array();
 
+	/**
+	 * The action core fires after any transient is set: 'set_transient' since
+	 * WordPress 6.8, 'setted_transient' before it (deprecated in 6.8).
+	 */
+	private string $transient_hook = 'set_transient';
+
 	protected function setUp(): void {
 		parent::setUp();
 		if ( ! class_exists( 'Outpost_OAuth_Controller' ) || ! function_exists( 'rest_get_server' ) ) {
@@ -67,13 +73,14 @@ final class OAuthRoutesFirstPartyTest extends TestCase {
 		);
 		\Outpost_Encryption_Key_Resolver::resolve();
 		Outpost_Credentials_Store::set( 'oura', array( 'access_token' => 'SYNTHETIC-OURA-TOKEN' ), $this->admin_id );
-		add_action( 'set_transient', array( $this, 'record_transient' ) ); // 'setted_transient' is deprecated since WordPress 6.8.
+		$this->transient_hook = version_compare( $GLOBALS['wp_version'], '6.8', '>=' ) ? 'set_transient' : 'setted_transient';
+		add_action( $this->transient_hook, array( $this, 'record_transient' ) );
 		add_filter( 'pre_http_request', array( $this, 'record_outbound' ), 0, 3 );
 		rest_get_server();
 	}
 
 	protected function tearDown(): void {
-		remove_action( 'set_transient', array( $this, 'record_transient' ) );
+		remove_action( $this->transient_hook, array( $this, 'record_transient' ) );
 		remove_filter( 'pre_http_request', array( $this, 'record_outbound' ), 0 );
 		$_SERVER                                      = $this->saved_server;
 		$_REQUEST                                     = $this->saved_request;
