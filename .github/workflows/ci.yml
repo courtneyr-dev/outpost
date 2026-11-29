@@ -234,11 +234,15 @@ jobs:
   minimums:
     name: Read declared minimums
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     outputs:
       php: ${{ steps.read.outputs.php }}
       wp: ${{ steps.read.outputs.wp }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Read Requires PHP and Requires at least from outpost.php
         id: read
         run: |
@@ -256,6 +260,8 @@ jobs:
     name: Minimum runtime (PHP ${{ needs.minimums.outputs.php }}, WP ${{ needs.minimums.outputs.wp }})
     needs: minimums
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # The unit and integration suites on the header's Requires PHP and
     # Requires at least. wp-env reads WP_ENV_CORE and WP_ENV_PHP_VERSION over
     # .wp-env.json, so the tests containers run the declared minimums.
@@ -266,6 +272,8 @@ jobs:
       WP_ENV_PHP_VERSION: ${{ needs.minimums.outputs.php }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node 24
         uses: actions/setup-node@v7
@@ -290,7 +298,7 @@ jobs:
       - run: composer install --no-progress --prefer-dist --no-interaction
 
       - name: PHPUnit unit suite
-        run: composer test:unit
+        run: composer test:unit -- --log-junit=junit-unit.xml
 
       - name: Start WireMock sidecar
         working-directory: tests/mock-server
@@ -318,13 +326,44 @@ jobs:
           wp_in=$(npx wp-env run tests-cli wp core version 2>/dev/null | tail -n 1)
           echo "tests-cli runs PHP $php_in and WordPress $wp_in, declared minimum PHP $MIN_PHP and WordPress $MIN_WP"
           [ "$php_in" = "$MIN_PHP" ]
-          case "$wp_in" in
-            "$MIN_WP" | "$MIN_WP".*) ;;
-            *) echo "::error::WordPress $wp_in is not the declared minimum $MIN_WP"; exit 1 ;;
-          esac
+          # WordPress names X.Y.0 "X.Y"; compare both as X.Y.Z so 6.5.1 is not 6.5.
+          normalize() { case "$1" in *.*.*) echo "$1" ;; *) echo "$1.0" ;; esac; }
+          if [ "$(normalize "$wp_in")" != "$(normalize "$MIN_WP")" ]; then
+            echo "::error::WordPress $wp_in is not the declared minimum $MIN_WP"
+            exit 1
+          fi
 
       - name: Run integration suite
-        run: npm run test:integration
+        # npm run test:integration with a JUnit log. wp-env passes everything
+        # after its own -- to the container; composer's -- hands the flag to
+        # PHPUnit. The plugin root is mounted, so the file lands in the checkout.
+        run: npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost -- composer test:integration -- --log-junit=junit-integration.xml
+
+      - name: Both suites completed at least one test
+        # PHPUnit 9 exits 0 on an empty or all-skipped suite and has no
+        # --fail-on-empty-test-suite, so read the JUnit logs instead.
+        run: |
+          # shellcheck disable=SC2016 # the single-quoted script is PHP, not shell
+          php -r '
+            $failed = 0;
+            foreach ( array_slice( $argv, 1 ) as $file ) {
+              $xml = is_file( $file ) ? simplexml_load_file( $file ) : false;
+              if ( false === $xml ) {
+                echo "::error::$file is missing or not JUnit XML\n";
+                $failed++;
+                continue;
+              }
+              $all = count( $xml->xpath( "//testcase" ) );
+              $skipped = count( $xml->xpath( "//testcase[skipped]" ) );
+              $ran = $all - $skipped;
+              echo "$file: $all tests, $skipped skipped, $ran completed\n";
+              if ( $ran < 1 ) {
+                echo "::error::$file records no completed test\n";
+                $failed++;
+              }
+            }
+            exit( $failed ? 1 : 0 );
+          ' -- junit-unit.xml junit-integration.xml
 
       - name: wp-env logs (on failure)
         if: failure()
