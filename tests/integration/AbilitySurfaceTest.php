@@ -13,15 +13,19 @@
  *   write abilities are switched off by default (`outpost_ability_*`
  *   options, `default => false`), so every role is refused with
  *   `outpost_ability_disabled`; the matrix covers them switched off and
- *   switched on. Writes never run: REST executes a write only for a role
- *   PHP refuses, and for a role PHP allows, the REST run route's permission
- *   callback is called on its own.
+ *   switched on. A role PHP allows sends the write through REST as a dry
+ *   run and must get a 200 dry-run result; a role PHP refuses sends a real
+ *   write (dry_run false) and must be refused. Either way the post must not
+ *   change. Every registered outpost/ ability needs a MATRIX row.
  * - Secrets: random canaries go through Outpost's own storage (the
  *   encrypted credentials store, the encrypted settings tabs, the
  *   encryption key option) plus the legacy plaintext user meta, an
- *   Application Password and a session token. No canary may appear in a
- *   schema, description, meta, PHP result or REST response. Canary values
- *   are never printed; failures name the label only.
+ *   Application Password, a session token and its stored SHA-256
+ *   verifier. No canary may appear in a schema, description, meta, PHP
+ *   result, _doing_it_wrong() notice or REST response (headers included),
+ *   with the write abilities switched off (their disabled errors) and
+ *   switched on (refusals and allowed dry runs).
+ *   Canary values are never printed; failures name the label only.
  *
  * Needs the Abilities API (WordPress 6.9 or later).
  *
@@ -39,7 +43,6 @@ use Outpost_Settings_Registry;
 use PHPUnit\Framework\TestCase;
 use WP_Application_Passwords;
 use WP_Error;
-use WP_REST_Abilities_V1_Run_Controller;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_Session_Tokens;
@@ -52,10 +55,9 @@ final class AbilitySurfaceTest extends TestCase {
 
 	/**
 	 * Expected result per role, for a published and a private post owned by
-	 * the author. Each cell is [PHP check_permissions, REST outcome]. REST is
-	 * the HTTP status of /run for a read; for a write the PHP-allowed roles
-	 * are `not_run:allowed-write` (permission callback checked, nothing
-	 * executed) and the PHP-refused roles get 401/403 from a real POST.
+	 * the author. Each cell is [PHP check_permissions, REST status of /run].
+	 * For a write, a 200 cell is a dry run; any other cell sends a real write
+	 * and must be refused with that status.
 	 * A key with " switch=on|off" sets that write ability's option first.
 	 */
 	private const MATRIX = array(
@@ -90,9 +92,9 @@ final class AbilitySurfaceTest extends TestCase {
 		'outpost/manual-share switch=on'         => array(
 			'anonymous'     => array( 'deny', 401 ),
 			'subscriber'    => array( 'deny', 403 ),
-			'author'        => array( 'allow', 'not_run:allowed-write' ),
-			'editor'        => array( 'allow', 'not_run:allowed-write' ),
-			'administrator' => array( 'allow', 'not_run:allowed-write' ),
+			'author'        => array( 'allow', 200 ),
+			'editor'        => array( 'allow', 200 ),
+			'administrator' => array( 'allow', 200 ),
 		),
 		'outpost/capture-syndication switch=off' => array(
 			'anonymous'     => array( 'deny', 401 ),
@@ -104,9 +106,9 @@ final class AbilitySurfaceTest extends TestCase {
 		'outpost/capture-syndication switch=on'  => array(
 			'anonymous'     => array( 'deny', 401 ),
 			'subscriber'    => array( 'deny', 403 ),
-			'author'        => array( 'allow', 'not_run:allowed-write' ),
-			'editor'        => array( 'allow', 'not_run:allowed-write' ),
-			'administrator' => array( 'allow', 'not_run:allowed-write' ),
+			'author'        => array( 'allow', 200 ),
+			'editor'        => array( 'allow', 200 ),
+			'administrator' => array( 'allow', 200 ),
 		),
 	);
 
@@ -130,6 +132,9 @@ final class AbilitySurfaceTest extends TestCase {
 
 	/** @var array<string, int> Post status => post id. */
 	private static array $posts = array();
+
+	/** @var array<int, string> Post id => id of its seeded share-log entry. */
+	private static array $audit_ids = array();
 
 	/** @var array<string, string> Canary label => value. Never printed. */
 	private array $canaries = array();
@@ -188,6 +193,9 @@ final class AbilitySurfaceTest extends TestCase {
 					'post_author' => self::$users['author'],
 				)
 			);
+			// capture-syndication dry-runs only against an existing share-log entry.
+			$entry                                      = \Outpost_Manual_Share_Audit_Log::add_entry( self::$posts[ $status ], 'threads', \Outpost_Manual_Share_Audit_Log::STRATEGY_INTENT_URL );
+			self::$audit_ids[ self::$posts[ $status ] ] = (string) $entry['id'];
 		}
 	}
 
@@ -202,8 +210,9 @@ final class AbilitySurfaceTest extends TestCase {
 					wp_delete_user( $user_id );
 				}
 			}
-			self::$users = array();
-			self::$posts = array();
+			self::$users     = array();
+			self::$posts     = array();
+			self::$audit_ids = array();
 		}
 		parent::tearDownAfterClass();
 	}
@@ -260,6 +269,18 @@ final class AbilitySurfaceTest extends TestCase {
 			wp_json_encode( $actual, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) . "\n",
 			'The snapshot file must match the registered surface byte for byte.'
 		);
+	}
+
+	public function test_permission_matrix_covers_every_registered_ability(): void {
+		$rows = array();
+		foreach ( array_keys( self::MATRIX ) as $row ) {
+			$rows[ explode( ' switch=', $row )[0] ][] = $row;
+		}
+		ksort( $rows );
+		$this->assertSame( array_keys( $this->outpost_abilities() ), array_keys( $rows ), 'Every registered outpost/ ability needs a MATRIX row, and every row a registered ability.' );
+		foreach ( array_keys( self::SWITCHES ) as $name ) {
+			$this->assertSame( array( "{$name} switch=off", "{$name} switch=on" ), $rows[ $name ], "{$name} needs a switched-off and a switched-on row." );
+		}
 	}
 
 	public function test_rest_returns_the_same_schemas_and_metadata(): void {
@@ -319,15 +340,23 @@ final class AbilitySurfaceTest extends TestCase {
 		$name     = $this->apply_row( $row );
 		$expected = self::MATRIX[ $row ][ $role ][1];
 		$post_id  = self::$posts[ $status ];
+		$write    = empty( wp_get_ability( $name )->get_meta_item( 'annotations' )['readonly'] );
 		wp_set_current_user( self::$users[ $role ] );
 		$meta_before = get_post_meta( $post_id );
 
-		if ( 'not_run:allowed-write' === $expected ) {
-			$controller = new WP_REST_Abilities_V1_Run_Controller();
-			$this->assertTrue( $controller->check_ability_permissions( $this->run_request( $name, $post_id ) ), "{$row} REST permission for {$role} on a {$status} post" );
-		} else {
-			$response = rest_do_request( $this->run_request( $name, $post_id ) );
-			$this->assertSame( $expected, $response->get_status(), "{$row} REST for {$role} on a {$status} post" );
+		// An allowed write runs as a dry run. A refused write asks for a real
+		// write, so a gate that lets it through changes the post.
+		$response = rest_do_request( $this->run_request( $name, $post_id, ! $write || 200 === $expected ) );
+		$this->assertSame( $expected, $response->get_status(), "{$row} REST for {$role} on a {$status} post" );
+		if ( $write && 200 === $expected ) {
+			$data = $this->rest_data( $response );
+			$this->assertSame( $post_id, $data['post_id'] ?? null, "{$row} dry run for {$role} on a {$status} post" );
+			$this->assertFalse( $data['written'] ?? null, "{$row} dry run for {$role} must report nothing written." );
+			if ( 'outpost/manual-share' === $name ) {
+				$this->assertTrue( $data['dry_run'] ?? null, "{$row} dry run for {$role} must report dry_run." );
+			} else {
+				$this->assertSame( 'dry_run', $data['status'] ?? null, "{$row} dry run for {$role} must report dry_run." );
+			}
 		}
 
 		$this->assertSame( $meta_before, get_post_meta( $post_id ), "{$row} must not change the post." );
@@ -335,8 +364,8 @@ final class AbilitySurfaceTest extends TestCase {
 
 	public function test_no_secret_reaches_any_ability_output(): void {
 		$this->seed_canaries();
-		update_option( Outpost_Abilities::OPTION_MANUAL_SHARE, true );
-		update_option( Outpost_Abilities::OPTION_CAPTURE_SYNDICATION, true );
+		$post_id     = self::$posts['publish'];
+		$meta_before = get_post_meta( $post_id );
 
 		$haystacks = array();
 		foreach ( $this->outpost_abilities() as $name => $ability ) {
@@ -352,23 +381,45 @@ final class AbilitySurfaceTest extends TestCase {
 			);
 		}
 
-		foreach ( self::ROLES as $role ) {
-			wp_set_current_user( self::$users[ $role ] );
-			$haystacks[ "REST list as {$role}" ] = $this->rest_blob( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' ) );
-			foreach ( $this->outpost_abilities() as $name => $ability ) {
-				$haystacks[ "REST get {$name} as {$role}" ] = $this->rest_blob( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/' . $name ) );
-				$readonly                                   = ! empty( $ability->get_meta_item( 'annotations' )['readonly'] );
-				$input                                      = $this->php_input( $name, self::$posts['publish'] );
-				if ( $readonly ) {
-					$haystacks[ "PHP execute {$name} as {$role}" ] = $this->blob( $ability->execute( $input ) );
-					$haystacks[ "REST run {$name} as {$role}" ]    = $this->rest_blob( $this->run_request( $name, self::$posts['publish'] ) );
-				} elseif ( true !== $ability->check_permissions( $this->prepare( $ability, $input ) ) ) {
-					// Refused writes only: an allowed write never runs.
-					$haystacks[ "PHP execute {$name} as {$role}" ] = $this->blob( $ability->execute( $input ) );
-					$haystacks[ "REST run {$name} as {$role}" ]    = $this->rest_blob( $this->run_request( $name, self::$posts['publish'] ) );
+		// Switched off, every write returns its disabled error; switched on,
+		// refused roles get a refusal and allowed roles a dry-run result.
+		// Writes always run as dry runs here. Core reports a permission
+		// WP_Error through _doing_it_wrong(); those messages are scanned too.
+		$notices = array();
+		$capture = static function ( $function_name, $message ) use ( &$notices ): void {
+			$notices[] = $function_name . ' ' . $message;
+		};
+		add_action( 'doing_it_wrong_run', $capture, 10, 2 );
+		add_filter( 'doing_it_wrong_trigger_error', '__return_false' );
+		$dry_runs = 0;
+		foreach ( array(
+			'off' => false,
+			'on'  => true,
+		) as $state => $enabled ) {
+			foreach ( self::SWITCHES as $option ) {
+				update_option( $option, $enabled );
+			}
+			foreach ( self::ROLES as $role ) {
+				wp_set_current_user( self::$users[ $role ] );
+				$haystacks[ "REST list as {$role} switch={$state}" ] = $this->rest_blob( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' ) );
+				foreach ( $this->outpost_abilities() as $name => $ability ) {
+					$where                               = "{$name} as {$role} switch={$state}";
+					$haystacks[ "REST get {$where}" ]    = $this->rest_blob( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/' . $name ) );
+					$result                              = $ability->execute( $this->php_input( $name, $post_id ) );
+					$haystacks[ "PHP execute {$where}" ] = $this->blob( $result );
+					$response                            = rest_do_request( $this->run_request( $name, $post_id ) );
+					$haystacks[ "REST run {$where}" ]    = $this->response_blob( $response );
+					if ( isset( self::SWITCHES[ $name ] ) && is_array( $result ) && 200 === $response->get_status() ) {
+						++$dry_runs;
+					}
 				}
 			}
 		}
+		remove_filter( 'doing_it_wrong_trigger_error', '__return_false' );
+		remove_action( 'doing_it_wrong_run', $capture, 10 );
+		$haystacks['_doing_it_wrong notices'] = implode( "\n", $notices );
+		$this->assertSame( 6, $dry_runs, 'Both writes must dry-run for author, editor and administrator in both channels.' );
+		$this->assertSame( $meta_before, get_post_meta( $post_id ), 'The scan must not change the post.' );
 
 		$this->assertGreaterThanOrEqual( 30, count( $this->canaries ), 'Every secret store must hold a canary.' );
 		$leaks = array();
@@ -432,23 +483,23 @@ final class AbilitySurfaceTest extends TestCase {
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function php_input( string $name, int $post_id ): array {
+	private function php_input( string $name, int $post_id, bool $dry_run = true ): array {
 		switch ( $name ) {
 			case 'outpost/get-share-status':
 				return array( 'post_id' => $post_id );
 			case 'outpost/manual-share':
 				return array(
 					'post_id'     => $post_id,
-					'platform_id' => 'mastodon',
+					'platform_id' => 'threads',
 					'device'      => 'desktop',
-					'dry_run'     => true,
+					'dry_run'     => $dry_run,
 				);
 			case 'outpost/capture-syndication':
 				return array(
 					'post_id'      => $post_id,
-					'audit_log_id' => 'ability-surface-audit',
-					'silo_url'     => 'https://mastodon.social/@outpost/1',
-					'dry_run'      => true,
+					'audit_log_id' => self::$audit_ids[ $post_id ] ?? 'ability-surface-audit',
+					'silo_url'     => 'https://www.threads.net/@outpost/post/1',
+					'dry_run'      => $dry_run,
 				);
 			default:
 				return array();
@@ -475,10 +526,10 @@ final class AbilitySurfaceTest extends TestCase {
 	 * A run request shaped the way an HTTP client sends it: reads as GET
 	 * with string query values, writes as a JSON POST.
 	 */
-	private function run_request( string $name, int $post_id ): WP_REST_Request {
+	private function run_request( string $name, int $post_id, bool $dry_run = true ): WP_REST_Request {
 		$route   = '/wp-abilities/v1/abilities/' . $name . '/run';
 		$ability = wp_get_ability( $name );
-		$input   = $this->php_input( $name, $post_id );
+		$input   = $this->php_input( $name, $post_id, $dry_run );
 		if ( ! empty( $ability->get_meta_item( 'annotations' )['readonly'] ) ) {
 			$request = new WP_REST_Request( 'GET', $route );
 			if ( array() !== $input ) {
@@ -513,7 +564,10 @@ final class AbilitySurfaceTest extends TestCase {
 	}
 
 	private function rest_blob( WP_REST_Request $request ): string {
-		$response = rest_do_request( $request );
+		return $this->response_blob( rest_do_request( $request ) );
+	}
+
+	private function response_blob( WP_REST_Response $response ): string {
 		return $response->get_status() . ' ' . wp_json_encode( $response->get_headers() ) . ' ' . wp_json_encode( rest_get_server()->response_to_data( $response, false ) );
 	}
 
@@ -576,7 +630,11 @@ final class AbilitySurfaceTest extends TestCase {
 			$this->assertIsArray( $app, 'An Application Password must be created.' );
 			$this->canaries[ "application password {$role}" ]      = $app[0];
 			$this->canaries[ "application password hash {$role}" ] = $app[1]['password'];
-			$this->canaries[ "session token {$role}" ]             = WP_Session_Tokens::get_instance( self::$users[ $role ] )->create( time() + HOUR_IN_SECONDS );
+			$token                                     = WP_Session_Tokens::get_instance( self::$users[ $role ] )->create( time() + HOUR_IN_SECONDS );
+			$this->canaries[ "session token {$role}" ] = $token;
+			// Core stores the session under hash( 'sha256', $token ), class-wp-session-tokens.php.
+			$this->canaries[ "session verifier {$role}" ] = hash( 'sha256', $token );
+			$this->assertArrayHasKey( $this->canaries[ "session verifier {$role}" ], (array) get_user_meta( self::$users[ $role ], 'session_tokens', true ), "session verifier {$role} must be the stored key." );
 		}
 	}
 
