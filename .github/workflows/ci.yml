@@ -321,6 +321,8 @@ jobs:
         run: npm run wp-env:start
 
       - name: Confirm the tests environment runs the declared minimums
+        # bash, so pipefail is on: a probe that fails before tail can't pass.
+        shell: bash
         run: |
           php_in=$(npx wp-env run tests-cli php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;' 2>/dev/null | tail -n 1)
           wp_in=$(npx wp-env run tests-cli wp core version 2>/dev/null | tail -n 1)
