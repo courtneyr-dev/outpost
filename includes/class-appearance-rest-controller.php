@@ -280,7 +280,14 @@ final class Outpost_Appearance_REST_Controller {
 			$mode_payload = $body[ $mode ];
 			$validated    = self::validate_mode_payload( $mode_payload );
 			if ( is_wp_error( $validated ) ) {
-				return $validated;
+				// Say which mode the rejected token belongs to, so a form
+				// can point at the exact field.
+				$data = $validated->get_error_data();
+				return new \WP_Error(
+					$validated->get_error_code(),
+					$validated->get_error_message(),
+					array_merge( is_array( $data ) ? $data : array(), array( 'mode' => $mode ) )
+				);
 			}
 			$updated[ $mode ] = self::merge_mode_overrides(
 				is_array( $existing[ $mode ] ?? null ) ? $existing[ $mode ] : array(),
@@ -359,7 +366,11 @@ final class Outpost_Appearance_REST_Controller {
 							$slug,
 							$value
 						),
-						array( 'status' => 400 )
+						array(
+							'status' => 400,
+							'group'  => 'colors',
+							'slug'   => $slug,
+						)
 					);
 				}
 				$out['colors'][ $slug ] = $value;
@@ -393,7 +404,11 @@ final class Outpost_Appearance_REST_Controller {
 							$slug,
 							$value
 						),
-						array( 'status' => 400 )
+						array(
+							'status' => 400,
+							'group'  => 'fonts',
+							'slug'   => $slug,
+						)
 					);
 				}
 				$out['fonts'][ $slug ] = $value;
