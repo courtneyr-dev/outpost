@@ -1,0 +1,166 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * wp-admin accessibility checks for the Outpost home and Appearance screens:
+ * every control has a programmatic label, and a rejected Appearance save
+ * keeps what was typed, names the field by its label and puts focus on it.
+ *
+ * Signs in as an administrator: admin/password on wp-env, or WP_ADMIN_USER
+ * and WP_ADMIN_PASS for another site at OUTPOST_E2E_BASE_URL.
+ */
+
+const USER = process.env.WP_ADMIN_USER ?? 'admin';
+const PASS = process.env.WP_ADMIN_PASS ?? 'password';
+
+async function login(page: Page): Promise<void> {
+	await page.goto('/wp-login.php', { waitUntil: 'load' });
+	// wp-login.php focuses and selects the username field on a timer.
+	await page.waitForTimeout(300);
+	await page.fill('#user_login', USER);
+	await page.fill('#user_pass', PASS);
+	await page.click('#wp-submit');
+	await page.waitForURL('**/wp-admin/**');
+}
+
+async function open(page: Page, path: string): Promise<void> {
+	const response = await page.goto(path);
+	expect(response?.status(), `${path} loads`).toBe(200);
+	await expect(page.locator('#wpbody-content h1').first()).toBeVisible();
+}
+
+/**
+ * Contrast of an element's text over the color painted behind it: every
+ * translucent background and ancestor opacity is composited, and a
+ * background image or gradient fails the check instead of being guessed.
+ */
+async function paintedContrast(page: Page, selector: string): Promise<number> {
+	return page.locator(selector).evaluate((el) => {
+		const view = el.ownerDocument.defaultView as Window;
+		const parse = (value: string): number[] => {
+			const ctx = el.ownerDocument
+				.createElement('canvas')
+				.getContext('2d') as CanvasRenderingContext2D;
+			ctx.fillStyle = '#000';
+			ctx.fillStyle = value;
+			ctx.fillRect(0, 0, 1, 1);
+			const d = ctx.getImageData(0, 0, 1, 1).data;
+			return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0, (d[3] ?? 0) / 255];
+		};
+		const over = (top: number[], below: number[]): number[] =>
+			[0, 1, 2]
+				.map(
+					(i) =>
+						(top[i] ?? 0) * (top[3] ?? 0) +
+						(below[i] ?? 0) * (1 - (top[3] ?? 0))
+				)
+				.concat(1);
+		const mix = (a: number[], b: number[], t: number): number[] =>
+			a.map((c, i) => c * (1 - t) + (b[i] ?? 0) * t);
+		const chain: Element[] = [];
+		for (let node: Element | null = el; node; node = node.parentElement) {
+			chain.unshift(node);
+		}
+		const paint = (
+			i: number,
+			below: number[],
+			withText: boolean
+		): number[] => {
+			const node = chain[i];
+			if (!node) {
+				return withText
+					? over(parse(view.getComputedStyle(el).color), below)
+					: below;
+			}
+			const style = view.getComputedStyle(node);
+			if (style.backgroundImage !== 'none') {
+				throw new Error(`Background image on ${node.tagName}`);
+			}
+			const inside = over(parse(style.backgroundColor), below);
+			return mix(
+				below,
+				paint(i + 1, inside, withText),
+				parseFloat(style.opacity)
+			);
+		};
+		const lum = (c: number[]): number =>
+			[0, 1, 2]
+				.map((i) => (c[i] ?? 0) / 255)
+				.map((v) =>
+					v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+				)
+				.reduce(
+					(sum, v, i) => sum + v * ([0.2126, 0.7152, 0.0722][i] ?? 0),
+					0
+				);
+		const a = lum(paint(0, [255, 255, 255, 1], true));
+		const b = lum(paint(0, [255, 255, 255, 1], false));
+		return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+	});
+}
+
+test.beforeEach(async ({ page }) => {
+	await login(page);
+});
+
+test('Outpost home: composer defaults and bookmarklet sources have labels', async ({
+	page,
+}) => {
+	await open(page, '/wp-admin/admin.php?page=outpost');
+
+	await expect(
+		page.getByLabel('Default Post variant', { exact: true })
+	).toHaveAttribute('id', 'default_post_variant');
+	await expect(
+		page.getByLabel('Default tags', { exact: true })
+	).toHaveAttribute('id', 'default_tags');
+
+	const sources = page.locator('textarea[id^="outpost-bookmarklet-source-"]');
+	const count = await sources.count();
+	expect(count).toBe(4);
+	for (let i = 0; i < count; i++) {
+		// Each source sits in a closed "Show source" disclosure; open it
+		// from the keyboard the way a user reaches the textarea.
+		const summary = page
+			.locator('.outpost-admin__bookmarklet-details summary')
+			.nth(i);
+		await summary.focus();
+		await page.keyboard.press('Enter');
+		await expect(sources.nth(i), `textarea ${i}`).toBeVisible();
+		await expect(sources.nth(i), `textarea ${i}`).toHaveAccessibleName(
+			/^Bookmarklet source: \S/
+		);
+	}
+});
+
+test('Outpost Appearance: a rejected color keeps the input, names the field and takes focus', async ({
+	page,
+}) => {
+	await open(page, '/wp-admin/admin.php?page=outpost-appearance');
+
+	const bg = page.locator('#outpost-color-night-bg');
+	const text = page.locator('#outpost-color-day-text');
+	await text.fill('#123456');
+	await bg.fill('banana');
+	await bg.press('Enter');
+	await page.waitForURL(/notice=error/);
+
+	await expect(bg).toHaveValue('banana');
+	await expect(text).toHaveValue('#123456');
+	await expect(bg).toBeFocused();
+	await expect(bg).toHaveAttribute('aria-invalid', 'true');
+	await expect(bg).toHaveAccessibleDescription(/Background, Night mode/);
+	await expect(page.locator('.notice-error')).not.toContainText('for bg');
+	await expect(
+		page.locator('.notice-error a[href="#outpost-color-night-bg"]')
+	).toBeVisible();
+	expect(
+		await paintedContrast(page, '#outpost-color-night-bg-error')
+	).toBeGreaterThanOrEqual(4.5);
+
+	// A fresh visit shows the stored values, not the rejected ones.
+	await open(page, '/wp-admin/admin.php?page=outpost-appearance');
+	await expect(page.locator('#outpost-color-night-bg')).not.toHaveValue(
+		'banana'
+	);
+	await expect(page.locator('[aria-invalid="true"]')).toHaveCount(0);
+});

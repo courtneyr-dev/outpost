@@ -604,6 +604,71 @@ final class AppearanceSettingsPageTest extends \WP_Mock\Tools\TestCase {
 		$this->assertArrayNotHasKey( 'outpost_appearance_notice_' . $this->current_user_id, $this->transients );
 	}
 
+	public function test_invalid_color_keeps_the_input_and_names_the_field(): void {
+		$_POST = array(
+			Outpost_Appearance_Settings_Page::NONCE_NAME => 'nonce-stub',
+			'mode_preference'                            => 'night',
+			'colors_day'                                 => array(
+				'text' => '#123456',
+			),
+			'colors_night'                               => array(
+				'bg' => 'banana',
+			),
+		);
+		Outpost_Appearance_Settings_Page::handle_save();
+
+		$_POST          = array();
+		$_GET['notice'] = 'error';
+		wp_scripts()->reset();
+		$html = $this->render();
+
+		// The rejected value and the other typed values come back.
+		$this->assertMatchesRegularExpression( '/id="outpost-color-night-bg"[^>]*value="banana"/', $html );
+		$this->assertMatchesRegularExpression( '/id="outpost-color-day-text"[^>]*value="#123456"/', $html );
+		$this->assertMatchesRegularExpression( '/value="night"\s+checked="checked"/', $html );
+
+		// The field is marked and described by an error that uses its label.
+		$this->assertMatchesRegularExpression(
+			'/id="outpost-color-night-bg"[^>]*aria-invalid="true"[^>]*aria-describedby="outpost-color-night-bg-error"/',
+			$html
+		);
+		$this->assertMatchesRegularExpression( '#id="outpost-color-night-bg-error"[^>]*>(?:(?!</p>).)*Background, Night mode#', $html );
+		$this->assertStringNotContainsString( 'for bg:', $html );
+		$this->assertSame( 1, substr_count( $html, 'aria-invalid="true"' ) );
+
+		// The notice links to the field, and a script moves focus to it.
+		$this->assertStringContainsString( 'href="#outpost-color-night-bg"', $html );
+		$this->assertMatchesRegularExpression(
+			'/\[aria-invalid="true"\].*\.focus\(\)/',
+			wp_scripts()->inline['outpost-appearance-preview'] ?? ''
+		);
+	}
+
+	public function test_invalid_font_names_the_font_field(): void {
+		$_POST = array(
+			Outpost_Appearance_Settings_Page::NONCE_NAME => 'nonce-stub',
+			'fonts_day'                                  => array(
+				'body' => 'Georgia; color: red',
+			),
+		);
+		Outpost_Appearance_Settings_Page::handle_save();
+
+		$_POST          = array();
+		$_GET['notice'] = 'error';
+		$html           = $this->render();
+
+		$this->assertMatchesRegularExpression( '/id="outpost-font-day-body"[^>]*value="Georgia; color: red"[^>]*aria-invalid="true"/', $html );
+		$this->assertMatchesRegularExpression( '#id="outpost-font-day-body-error"[^>]*>(?:(?!</p>).)*Body font, Day mode#', $html );
+	}
+
+	public function test_a_later_visit_shows_stored_values_not_the_rejected_ones(): void {
+		$_GET['notice'] = 'error';
+		$this->render();
+		unset( $_GET['notice'] );
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'aria-invalid', $html );
+	}
+
 	public function test_render_ignores_unknown_notice(): void {
 		$_GET['notice'] = 'malicious-payload';
 		$html           = $this->render();
