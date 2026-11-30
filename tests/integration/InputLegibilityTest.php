@@ -101,22 +101,22 @@ final class InputLegibilityTest extends TestCase {
 	 */
 	public static function denied_urls(): array {
 		return array(
-			'named entity'           => array( 'https://example.org/a?b=1&amp;c=2' ),
-			'numeric entity'         => array( 'https://example.org/&#106;avascript' ),
-			'hex entity'             => array( 'https://example.org/&#x6a;' ),
-			'entity-encoded scheme'  => array( 'javascript&#58;alert(1)' ),
-			'control byte'           => array( "https://example.org/a\x01b" ),
-			'DEL byte'               => array( "https://example.org/a\x7Fb" ),
-			'overlong'               => array( 'https://example.org/' . str_repeat( 'a', 2050 ) ),
-			'javascript scheme'      => array( 'javascript:alert(1)' ),
-			'data scheme'            => array( 'data:text/html,<script>alert(1)</script>' ),
-			'ftp scheme'             => array( 'ftp://example.org/file' ),
-			'file scheme'            => array( 'file:///etc/passwd' ),
-			'no host'                => array( 'http://' ),
-			'triple slash'           => array( 'https:///path' ),
-			'missing colon'          => array( 'http//example.org' ),
-			'schemeless'             => array( 'example.org/page' ),
-			'angle bracket'          => array( 'https://example.org/<script>' ),
+			'named entity'          => array( 'https://example.org/a?b=1&amp;c=2' ),
+			'numeric entity'        => array( 'https://example.org/&#106;avascript' ),
+			'hex entity'            => array( 'https://example.org/&#x6a;' ),
+			'entity-encoded scheme' => array( 'javascript&#58;alert(1)' ),
+			'control byte'          => array( "https://example.org/a\x01b" ),
+			'DEL byte'              => array( "https://example.org/a\x7Fb" ),
+			'overlong'              => array( 'https://example.org/' . str_repeat( 'a', 2050 ) ),
+			'javascript scheme'     => array( 'javascript:alert(1)' ),
+			'data scheme'           => array( 'data:text/html,<script>alert(1)</script>' ),
+			'ftp scheme'            => array( 'ftp://example.org/file' ),
+			'file scheme'           => array( 'file:///etc/passwd' ),
+			'no host'               => array( 'http://' ),
+			'triple slash'          => array( 'https:///path' ),
+			'missing colon'         => array( 'http//example.org' ),
+			'schemeless'            => array( 'example.org/page' ),
+			'angle bracket'         => array( 'https://example.org/<script>' ),
 		);
 	}
 
@@ -173,7 +173,14 @@ final class InputLegibilityTest extends TestCase {
 			\Outpost_Share_Target_Controller::set_redirect_callback_for_tests( null );
 		}
 		parse_str( (string) wp_parse_url( $redirects[0] ?? '', PHP_URL_QUERY ), $args );
-		$this->assertSame( array( 'mode' => 'note', 'title' => 'A title', 'text' => 'Some shared words' ), $args );
+		$this->assertSame(
+			array(
+				'mode'  => 'note',
+				'title' => 'A title',
+				'text'  => 'Some shared words',
+			),
+			$args
+		);
 	}
 
 	/**
@@ -220,18 +227,18 @@ final class InputLegibilityTest extends TestCase {
 	 */
 	public static function payloads(): array {
 		return array(
-			'clean url field'            => array( array( 'url' => 'https://example.org/a%20b' ), 'https://example.org/a%20b' ),
-			'quote plus link in url'     => array( array( 'url' => '"A quote" https://example.org/story' ), 'https://example.org/story' ),
-			'link in text'               => array( array( 'text' => 'Read this https://example.org/story today' ), 'https://example.org/story' ),
-			'entity link in url prose'   => array( array( 'url' => 'see https://example.org/?a=1&amp;b=2' ), null ),
-			'entity link in text'        => array( array( 'text' => 'see https://example.org/?a=1&amp;b=2' ), null ),
-			'entity link as whole text'  => array( array( 'text' => 'https://example.org/&#106;avascript' ), null ),
-			'entity link as title'       => array( array( 'title' => 'https://example.org/&#106;' ), null ),
-			'non-http only'              => array( array( 'text' => 'ftp://example.org/file' ), null ),
-			'entity runs on in prose'    => array( array( 'text' => 'see https://example.org/&#106;avascript now' ), null ),
-			'markup appended in prose'   => array( array( 'text' => 'look https://example.org/a"><script>x</script>' ), null ),
-			'quoted link in prose'       => array( array( 'text' => 'He said "https://example.org/story" today' ), 'https://example.org/story' ),
-			'sentence-ending link'       => array( array( 'text' => 'Read https://example.org/story.' ), 'https://example.org/story' ),
+			'clean url field'           => array( array( 'url' => 'https://example.org/a%20b' ), 'https://example.org/a%20b' ),
+			'quote plus link in url'    => array( array( 'url' => '"A quote" https://example.org/story' ), 'https://example.org/story' ),
+			'link in text'              => array( array( 'text' => 'Read this https://example.org/story today' ), 'https://example.org/story' ),
+			'entity link in url prose'  => array( array( 'url' => 'see https://example.org/?a=1&amp;b=2' ), null ),
+			'entity link in text'       => array( array( 'text' => 'see https://example.org/?a=1&amp;b=2' ), null ),
+			'entity link as whole text' => array( array( 'text' => 'https://example.org/&#106;avascript' ), null ),
+			'entity link as title'      => array( array( 'title' => 'https://example.org/&#106;' ), null ),
+			'non-http only'             => array( array( 'text' => 'ftp://example.org/file' ), null ),
+			'entity runs on in prose'   => array( array( 'text' => 'see https://example.org/&#106;avascript now' ), null ),
+			'markup appended in prose'  => array( array( 'text' => 'look https://example.org/a"><script>x</script>' ), null ),
+			'quoted link in prose'      => array( array( 'text' => 'He said "https://example.org/story" today' ), 'https://example.org/story' ),
+			'sentence-ending link'      => array( array( 'text' => 'Read https://example.org/story.' ), 'https://example.org/story' ),
 		);
 	}
 
@@ -245,7 +252,13 @@ final class InputLegibilityTest extends TestCase {
 	 * @param ?string               $expected The URL that may be used, or null.
 	 */
 	public function test_no_extracted_candidate_bypasses_the_url_only_validator( array $payload, ?string $expected ): void {
-		$found = Outpost_Source_Detector::extract_url_from_payload( $payload + array( 'url' => '', 'text' => '', 'title' => '' ) );
+		$found = Outpost_Source_Detector::extract_url_from_payload(
+			$payload + array(
+				'url'   => '',
+				'text'  => '',
+				'title' => '',
+			)
+		);
 		$this->assertSame( $expected, $found );
 		if ( null !== $found ) {
 			$this->assertSame( $found, Outpost_Source_Detector::sanitize_shared_url( $found ) );
@@ -408,16 +421,28 @@ final class InputLegibilityTest extends TestCase {
 	}
 
 	public function test_the_appearance_error_notice_shows_the_saved_message_escaped_once(): void {
-		set_transient( 'outpost_appearance_notice_' . $this->admin_id, 'Contrast too low for <text> on night.', 60 );
+		// Each rejected save has its own slot: the user id plus the token
+		// its redirect carries.
+		$key = 'outpost_appearance_notice_' . $this->admin_id . '_aaaaaaaaaaaa';
+		set_transient(
+			$key,
+			array(
+				'message' => 'Contrast too low for <text> on night.',
+				'field'   => '',
+				'values'  => array(),
+			),
+			60
+		);
 		$_GET = array(
 			'page'   => \Outpost_Appearance_Settings_Page::PAGE_SLUG,
 			'notice' => 'error',
+			\Outpost_Appearance_Settings_Page::SAVE_TOKEN_ARG => 'aaaaaaaaaaaa',
 		);
 
 		$html = $this->appearance_page();
 
 		$this->assertStringContainsString( 'Contrast too low for &lt;text&gt; on night.', $html );
-		$this->assertFalse( get_transient( 'outpost_appearance_notice_' . $this->admin_id ), 'Shown once.' );
+		$this->assertFalse( get_transient( $key ), 'Shown once.' );
 	}
 
 	public function test_an_array_shaped_notice_is_refused_without_a_warning(): void {
