@@ -198,6 +198,11 @@ final class Outpost_Appearance_Settings_Page {
 		$bypass_in = isset( $_POST['bypass_contrast'] ) && is_array( $_POST['bypass_contrast'] )
 			? self::checked_keys( array_map( 'rest_sanitize_boolean', wp_unslash( (array) $_POST['bypass_contrast'] ) ) )
 			: array();
+		// Which "Override anyway" boxes the form showed, checked or not, so a
+		// rejected save can show the same boxes again.
+		$offered_in = isset( $_POST['bypass_contrast_offered'] ) && is_array( $_POST['bypass_contrast_offered'] )
+			? self::checked_keys( array_map( 'rest_sanitize_boolean', wp_unslash( (array) $_POST['bypass_contrast_offered'] ) ) )
+			: array();
 
 		$payload = array(
 			'mode_preference' => $mode_pref,
@@ -239,7 +244,7 @@ final class Outpost_Appearance_Settings_Page {
 				array(
 					'message' => self::field_error_message( $response ),
 					'field'   => self::field_error_id( $response ),
-					'values'  => $payload,
+					'values'  => $payload + array( 'bypass_offered' => $offered_in ),
 				),
 				MINUTE_IN_SECONDS
 			);
@@ -306,19 +311,25 @@ final class Outpost_Appearance_Settings_Page {
 					<?php echo esc_html( self::source_label( $source ) ); ?>
 				</span>
 				<?php self::render_field_error( $input_id ); ?>
-				<?php if ( is_array( $adjusted ) ) : ?>
+				<?php if ( self::offers_bypass( $mode_key, $slug, $adjusted ) ) : ?>
 					<p class="outpost-appearance-warning">
-						<strong><?php esc_html_e( 'Contrast adjustment applied.', 'outpost-mobile-publishing' ); ?></strong>
-						<?php
-						printf(
-							/* translators: 1: original color hex, 2: adjusted hex, 3: ratio before, 4: ratio after. */
-							esc_html__( 'Your %1$s rendered at %3$s:1 against the surface; auto-adjusted to %2$s for %4$s:1.', 'outpost-mobile-publishing' ),
-							esc_html( (string) ( $adjusted['original'] ?? '' ) ),
-							esc_html( (string) ( $adjusted['applied'] ?? '' ) ),
-							esc_html( (string) round( (float) ( $adjusted['ratio_before'] ?? 0 ), 2 ) ),
-							esc_html( (string) round( (float) ( $adjusted['ratio_after'] ?? 0 ), 2 ) )
-						);
-						?>
+						<?php if ( is_array( $adjusted ) ) : ?>
+							<strong><?php esc_html_e( 'Contrast adjustment applied.', 'outpost-mobile-publishing' ); ?></strong>
+							<?php
+							printf(
+								/* translators: 1: original color hex, 2: adjusted hex, 3: ratio before, 4: ratio after. */
+								esc_html__( 'Your %1$s rendered at %3$s:1 against the surface; auto-adjusted to %2$s for %4$s:1.', 'outpost-mobile-publishing' ),
+								esc_html( (string) ( $adjusted['original'] ?? '' ) ),
+								esc_html( (string) ( $adjusted['applied'] ?? '' ) ),
+								esc_html( (string) round( (float) ( $adjusted['ratio_before'] ?? 0 ), 2 ) ),
+								esc_html( (string) round( (float) ( $adjusted['ratio_after'] ?? 0 ), 2 ) )
+							);
+							?>
+						<?php else : ?>
+							<strong><?php esc_html_e( 'Contrast adjustment', 'outpost-mobile-publishing' ); ?></strong>
+							<?php esc_html_e( 'Your earlier form offered this choice, so it is kept as you left it.', 'outpost-mobile-publishing' ); ?>
+						<?php endif; ?>
+						<input type="hidden" name="bypass_contrast_offered[<?php echo esc_attr( $mode_key . '__' . $slug ); ?>]" value="1">
 						<label class="outpost-appearance-bypass">
 							<input
 								type="checkbox"
@@ -389,7 +400,12 @@ final class Outpost_Appearance_Settings_Page {
 		}
 		$key    = self::notice_key( $user_id, $token );
 		$stored = get_transient( $key );
-		delete_transient( $key );
+		// A HEAD request (a link checker, say) renders no form, so it must
+		// not use up the submission the user is about to see.
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+		if ( 'HEAD' !== $method ) {
+			delete_transient( $key );
+		}
 		if ( ! is_array( $stored ) ) {
 			return null;
 		}
@@ -760,6 +776,32 @@ final class Outpost_Appearance_Settings_Page {
 		// is inherited (theme/default) so the user knows the field is
 		// empty unless they override.
 		return 'override' === $source ? $value : '';
+	}
+
+	/**
+	 * Whether a color row shows the "Override anyway" box. While a rejected
+	 * save is restored, the submission decides: each row whose box it
+	 * showed (`bypass_contrast_offered[mode__slug]`) shows it again, whatever
+	 * the stored colors need now. A submission without those markers puts a
+	 * checked box back on the row the resolver adjusted, or else the Day
+	 * row. With no rejected save, the box shows where the resolver adjusted.
+	 *
+	 * @param array<string,mixed>|null $adjusted Resolver adjustment, if any.
+	 */
+	private static function offers_bypass( string $mode_key, string $slug, $adjusted ): bool {
+		$values = self::$failed_save['values'] ?? null;
+		if ( ! is_array( $values ) ) {
+			return is_array( $adjusted );
+		}
+		$offered = is_array( $values['bypass_offered'] ?? null ) ? $values['bypass_offered'] : array();
+		if ( array() !== $offered ) {
+			return in_array( $mode_key . '__' . $slug, $offered, true );
+		}
+		$checked = is_array( $values['bypass_contrast'] ?? null ) ? $values['bypass_contrast'] : array();
+		if ( ! in_array( $slug, $checked, true ) ) {
+			return false;
+		}
+		return is_array( $adjusted ) || 'day' === $mode_key;
 	}
 
 	private static function is_bypassed( string $slug ): bool {

@@ -179,6 +179,8 @@ final class AppearanceSettingsPageTest extends \WP_Mock\Tools\TestCase {
 		WP_Mock::tearDown();
 		$_GET  = array();
 		$_POST = array();
+		unset( $_SERVER['REQUEST_METHOD'] );
+		unset( $_SERVER['REQUEST_METHOD'] );
 	}
 
 	private function render(): string {
@@ -766,6 +768,82 @@ final class AppearanceSettingsPageTest extends \WP_Mock\Tools\TestCase {
 
 		// The rejected submission is still waiting for its own redirect.
 		$this->assertMatchesRegularExpression( '/value="banana"[^>]*aria-invalid="true"/', $this->render_after_error( $token ) );
+	}
+
+	public function test_a_checked_override_survives_another_tab_changing_the_stored_colors(): void {
+		// Tab 1 renders with a low-contrast day text color, so the resolver
+		// offers "Override anyway"; the user checks it and also enters an
+		// invalid night background.
+		$low_contrast = array(
+			'day' => array(
+				'colors' => array(
+					'text'    => '#cccccc',
+					'surface' => '#ffffff',
+				),
+			),
+		);
+		$this->user_meta[ $this->current_user_id ][ Outpost_Token_Resolver::OVERRIDE_META_KEY ] = $low_contrast;
+
+		$token = $this->submit(
+			array(
+				'colors_day'              => array( 'text' => '#cccccc' ),
+				'bypass_contrast'         => array( 'text' => '1' ),
+				'bypass_contrast_offered' => array( 'day__text' => '1' ),
+				'colors_night'            => array( 'bg' => 'banana' ),
+			)
+		);
+
+		// Tab 2 saves a contrast-safe text color before tab 1 follows its
+		// redirect, so the stored colors no longer need an adjustment.
+		$this->submit( array( 'colors_day' => array( 'text' => '#123456' ) ) );
+		$stored = $this->user_meta[ $this->current_user_id ][ Outpost_Token_Resolver::OVERRIDE_META_KEY ];
+		$this->assertSame( '#123456', $stored['day']['colors']['text'] ?? null );
+
+		// Tab 1's form still shows the override, checked as submitted.
+		$html = $this->render_after_error( $token );
+		$this->assertMatchesRegularExpression( '/name="bypass_contrast\[text\]"\s+value="1"\s+checked="checked"/', $html );
+		$this->assertSame( 1, substr_count( $html, 'name="bypass_contrast[text]"' ), 'One box, on the Day row.' );
+		$this->assertMatchesRegularExpression( '/id="outpost-color-day-text"[^>]*value="#cccccc"/', $html );
+
+		// Tab 1 corrects the background and retries: the override applies.
+		$this->submit(
+			array(
+				'colors_day'              => array( 'text' => '#cccccc' ),
+				'bypass_contrast'         => array( 'text' => '1' ),
+				'bypass_contrast_offered' => array( 'day__text' => '1' ),
+				'colors_night'            => array( 'bg' => '#1e1838' ),
+			)
+		);
+		$stored = $this->user_meta[ $this->current_user_id ][ Outpost_Token_Resolver::OVERRIDE_META_KEY ];
+		$this->assertSame( '#cccccc', $stored['day']['colors']['text'] ?? null );
+		$this->assertSame( array( 'text' ), $stored['bypass_contrast'] ?? null );
+
+		// The form marks each offered box, so the next rejection knows it.
+		$this->user_meta[ $this->current_user_id ][ Outpost_Token_Resolver::OVERRIDE_META_KEY ] = $low_contrast;
+		$_GET = array();
+		$this->assertStringContainsString( 'name="bypass_contrast_offered[day__text]"', $this->render() );
+	}
+
+	public function test_an_offered_but_unchecked_override_stays_offered_and_unchecked(): void {
+		$token = $this->submit(
+			array(
+				'bypass_contrast_offered' => array( 'day__text' => '1' ),
+				'colors_night'            => array( 'bg' => 'banana' ),
+			)
+		);
+		// Nothing stored needs an adjustment, yet the restored form offers
+		// the box it showed before, unchecked.
+		$html = $this->render_after_error( $token );
+		$this->assertMatchesRegularExpression( '/name="bypass_contrast\[text\]"\s+value="1"\s*>/', $html );
+		$this->assertStringNotContainsString( 'name="bypass_contrast[text]" value="1" checked', preg_replace( '/\s+/', ' ', $html ) );
+	}
+
+	public function test_a_head_request_does_not_use_up_the_rejected_save(): void {
+		$token                     = $this->submit( array( 'colors_night' => array( 'bg' => 'banana' ) ) );
+		$_SERVER['REQUEST_METHOD'] = 'HEAD';
+		$this->render_after_error( $token );
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$this->assertMatchesRegularExpression( '/id="outpost-color-night-bg"[^>]*value="banana"/', $this->render_after_error( $token ) );
 	}
 
 	public function test_render_ignores_unknown_notice(): void {
