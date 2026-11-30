@@ -41,6 +41,9 @@ final class Outpost_Appearance_Settings_Page {
 	public const NONCE_ACTION = 'outpost_appearance_save';
 	public const SAVE_ACTION  = 'outpost_appearance_save_settings';
 
+	/** Query arg naming the rejected submission a redirect restores. */
+	public const SAVE_TOKEN_ARG = 'outpost_save';
+
 	/**
 	 * A rejected save, read once from the per-user transient while the
 	 * form renders: the message, the failing field's id, and every value
@@ -228,8 +231,11 @@ final class Outpost_Appearance_Settings_Page {
 			// redirect URL, so the notice never prints text a link supplied
 			// (T10-S3-13, F-11). It is shown once, escaped, on this screen,
 			// with the submitted values so the form comes back as typed.
+			// One slot per submission, so two tabs that both fail each get
+			// their own values back.
+			$token = bin2hex( random_bytes( 6 ) );
 			set_transient(
-				self::notice_key( $user_id ),
+				self::notice_key( $user_id, $token ),
 				array(
 					'message' => self::field_error_message( $response ),
 					'field'   => self::field_error_id( $response ),
@@ -237,7 +243,7 @@ final class Outpost_Appearance_Settings_Page {
 				),
 				MINUTE_IN_SECONDS
 			);
-			self::redirect_with_notice( 'error' );
+			self::redirect_with_notice( 'error', $token );
 			return;
 		}
 
@@ -369,7 +375,7 @@ final class Outpost_Appearance_Settings_Page {
 
 	/**
 	 * Read and clear the rejected save for this user. Only an error notice
-	 * reads it, and an older string-only entry still shows its message.
+	 * reads it, and only for the submission its token names.
 	 *
 	 * @return array{message:string,field:string,values:array<string,mixed>}|null
 	 */
@@ -377,16 +383,13 @@ final class Outpost_Appearance_Settings_Page {
 		if ( 'error' !== Outpost_Request_Headers::query_key( 'notice' ) ) {
 			return null;
 		}
-		$key    = self::notice_key( $user_id );
+		$token = Outpost_Request_Headers::query_key( self::SAVE_TOKEN_ARG );
+		if ( 1 !== preg_match( '/^[0-9a-f]{12}$/', $token ) ) {
+			return null;
+		}
+		$key    = self::notice_key( $user_id, $token );
 		$stored = get_transient( $key );
 		delete_transient( $key );
-		if ( is_string( $stored ) ) {
-			return array(
-				'message' => $stored,
-				'field'   => '',
-				'values'  => array(),
-			);
-		}
 		if ( ! is_array( $stored ) ) {
 			return null;
 		}
@@ -429,7 +432,7 @@ final class Outpost_Appearance_Settings_Page {
 		if ( 'colors' === $group ) {
 			return sprintf(
 				/* translators: 1: field label, e.g. "Background", 2: "Day mode" or "Night mode". */
-				__( '%1$s, %2$s: enter a CSS color such as #1d2327 or rgb(29 35 39), or leave it empty to use the default.', 'outpost-mobile-publishing' ),
+				__( '%1$s, %2$s: enter a CSS color such as #1d2327 or rgb(29, 35, 39), or leave it empty to use the default.', 'outpost-mobile-publishing' ),
 				self::color_field_labels()[ $slug ],
 				$mode_label
 			);
@@ -463,9 +466,12 @@ final class Outpost_Appearance_Settings_Page {
 		);
 	}
 
-	/** Per-user transient that carries a save error to the next page view. */
-	private static function notice_key( int $user_id ): string {
-		return 'outpost_appearance_notice_' . $user_id;
+	/**
+	 * Transient that carries one rejected save to its own redirect: the
+	 * user id keeps users apart, the token keeps submissions apart.
+	 */
+	private static function notice_key( int $user_id, string $token ): string {
+		return 'outpost_appearance_notice_' . $user_id . '_' . $token;
 	}
 
 	private static function render_admin_notice(): void {
@@ -495,12 +501,15 @@ final class Outpost_Appearance_Settings_Page {
 		}
 	}
 
-	private static function redirect_with_notice( string $notice ): void {
+	private static function redirect_with_notice( string $notice, string $token = '' ): void {
 		$args = array(
 			'page'   => self::PAGE_SLUG,
 			'notice' => $notice,
 		);
-		$url  = add_query_arg( $args, admin_url( 'admin.php' ) );
+		if ( '' !== $token ) {
+			$args[ self::SAVE_TOKEN_ARG ] = $token;
+		}
+		$url = add_query_arg( $args, admin_url( 'admin.php' ) );
 		if ( ! defined( 'OUTPOST_TESTING_PWA_SHELL' ) ) {
 			wp_safe_redirect( $url );
 			exit;
@@ -754,6 +763,11 @@ final class Outpost_Appearance_Settings_Page {
 	}
 
 	private static function is_bypassed( string $slug ): bool {
+		// A rejected save shows the boxes as submitted, unchecks included.
+		$submitted = self::$failed_save['values']['bypass_contrast'] ?? null;
+		if ( is_array( $submitted ) ) {
+			return in_array( $slug, $submitted, true );
+		}
 		$user_id  = (int) get_current_user_id();
 		$override = get_user_meta( $user_id, Outpost_Token_Resolver::OVERRIDE_META_KEY, true );
 		if ( ! is_array( $override ) ) {

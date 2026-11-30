@@ -597,30 +597,27 @@ final class AppearanceSettingsPageTest extends \WP_Mock\Tools\TestCase {
 	}
 
 	public function test_render_shows_the_saved_error_message_once(): void {
-		$_GET['notice'] = 'error';
-		$this->transients[ 'outpost_appearance_notice_' . $this->current_user_id ] = 'Invalid color';
-		$html = $this->render();
+		$key                      = 'outpost_appearance_notice_' . $this->current_user_id . '_0123456789ab';
+		$this->transients[ $key ] = array(
+			'message' => 'Invalid color',
+			'field'   => '',
+			'values'  => array(),
+		);
+		$html = $this->render_after_error( '0123456789ab' );
 		$this->assertStringContainsString( 'Invalid color', $html );
-		$this->assertArrayNotHasKey( 'outpost_appearance_notice_' . $this->current_user_id, $this->transients );
+		$this->assertArrayNotHasKey( $key, $this->transients );
 	}
 
 	public function test_invalid_color_keeps_the_input_and_names_the_field(): void {
-		$_POST = array(
-			Outpost_Appearance_Settings_Page::NONCE_NAME => 'nonce-stub',
-			'mode_preference'                            => 'night',
-			'colors_day'                                 => array(
-				'text' => '#123456',
-			),
-			'colors_night'                               => array(
-				'bg' => 'banana',
-			),
+		$token = $this->submit(
+			array(
+				'mode_preference' => 'night',
+				'colors_day'      => array( 'text' => '#123456' ),
+				'colors_night'    => array( 'bg' => 'banana' ),
+			)
 		);
-		Outpost_Appearance_Settings_Page::handle_save();
-
-		$_POST          = array();
-		$_GET['notice'] = 'error';
 		wp_scripts()->reset();
-		$html = $this->render();
+		$html = $this->render_after_error( $token );
 
 		// The rejected value and the other typed values come back.
 		$this->assertMatchesRegularExpression( '/id="outpost-color-night-bg"[^>]*value="banana"/', $html );
@@ -645,28 +642,130 @@ final class AppearanceSettingsPageTest extends \WP_Mock\Tools\TestCase {
 	}
 
 	public function test_invalid_font_names_the_font_field(): void {
-		$_POST = array(
-			Outpost_Appearance_Settings_Page::NONCE_NAME => 'nonce-stub',
-			'fonts_day'                                  => array(
-				'body' => 'Georgia; color: red',
-			),
-		);
-		Outpost_Appearance_Settings_Page::handle_save();
-
-		$_POST          = array();
-		$_GET['notice'] = 'error';
-		$html           = $this->render();
+		$token = $this->submit( array( 'fonts_day' => array( 'body' => 'Georgia; color: red' ) ) );
+		$html  = $this->render_after_error( $token );
 
 		$this->assertMatchesRegularExpression( '/id="outpost-font-day-body"[^>]*value="Georgia; color: red"[^>]*aria-invalid="true"/', $html );
 		$this->assertMatchesRegularExpression( '#id="outpost-font-day-body-error"[^>]*>(?:(?!</p>).)*Body font, Day mode#', $html );
 	}
 
-	public function test_a_later_visit_shows_stored_values_not_the_rejected_ones(): void {
-		$_GET['notice'] = 'error';
-		$this->render();
-		unset( $_GET['notice'] );
-		$html = $this->render();
+	/**
+	 * Submit the Appearance form and return the token the rejected save
+	 * redirects with, or '' when the save carried no per-submission token.
+	 *
+	 * @param array<string,mixed> $fields Posted fields besides the nonce.
+	 */
+	private function submit( array $fields ): string {
+		$before = array_keys( $this->transients );
+		$_POST  = array( Outpost_Appearance_Settings_Page::NONCE_NAME => 'nonce-stub' ) + $fields;
+		Outpost_Appearance_Settings_Page::handle_save();
+		$_POST  = array();
+		// The token is the key's last segment, whatever else the key holds.
+		foreach ( array_diff( array_keys( $this->transients ), $before ) as $key ) {
+			if ( 0 === strpos( (string) $key, 'outpost_appearance_notice_' ) ) {
+				$parts = explode( '_', (string) $key );
+				return (string) end( $parts );
+			}
+		}
+		return '';
+	}
+
+	/** Follow a rejected save's redirect and render the form. */
+	private function render_after_error( string $token ): string {
+		$_GET = array( 'notice' => 'error' );
+		if ( '' !== $token ) {
+			$_GET['outpost_save'] = $token;
+		}
+		return $this->render();
+	}
+
+	public function test_every_color_the_error_suggests_saves(): void {
+		$token = $this->submit( array( 'colors_night' => array( 'bg' => 'banana' ) ) );
+		$html  = $this->render_after_error( $token );
+		$this->assertMatchesRegularExpression( '#id="outpost-color-night-bg-error"[^>]*>((?:(?!</p>).)*)#', $html );
+		preg_match( '#id="outpost-color-night-bg-error"[^>]*>((?:(?!</p>).)*)#', $html, $error );
+		preg_match_all( '/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/', $error[1], $examples );
+		$this->assertNotEmpty( $examples[0], 'The error suggests at least one color.' );
+
+		foreach ( $examples[0] as $example ) {
+			unset( $this->user_meta[ $this->current_user_id ] );
+			$this->submit( array( 'colors_night' => array( 'bg' => $example ) ) );
+			$saved = $this->user_meta[ $this->current_user_id ][ Outpost_Token_Resolver::OVERRIDE_META_KEY ]['night']['colors']['bg'] ?? null;
+			$this->assertSame( $example, $saved, "The suggested {$example} saves." );
+		}
+	}
+
+	public function test_a_rejected_save_keeps_the_submitted_override_checkbox(): void {
+		// A low-contrast day text color makes the resolver adjust it, which
+		// is when the "Override anyway" checkbox shows.
+		$this->user_meta[ $this->current_user_id ][ Outpost_Token_Resolver::OVERRIDE_META_KEY ] = array(
+			'day' => array(
+				'colors' => array(
+					'text'    => '#cccccc',
+					'surface' => '#ffffff',
+				),
+			),
+		);
+		$token = $this->submit(
+			array(
+				'bypass_contrast' => array( 'text' => '1' ),
+				'colors_night'    => array( 'bg' => 'banana' ),
+			)
+		);
+		$html = $this->render_after_error( $token );
+		$this->assertMatchesRegularExpression( '/name="bypass_contrast\[text\]"\s+value="1"\s+checked="checked"/', $html );
+	}
+
+	public function test_an_unchecked_override_stays_unchecked_after_a_rejected_save(): void {
+		$this->user_meta[ $this->current_user_id ][ Outpost_Token_Resolver::OVERRIDE_META_KEY ] = array(
+			'day'             => array(
+				'colors' => array(
+					'text'    => '#cccccc',
+					'surface' => '#ffffff',
+				),
+			),
+			'bypass_contrast' => array( 'accent' ),
+		);
+		$this->submit( array( 'colors_night' => array( 'bg' => 'banana' ) ) );
+		$stored = array_values( array_filter( $this->transients, 'is_array' ) );
+		$this->assertCount( 1, $stored );
+
+		// While the form renders that rejected save, the submitted list wins:
+		// the stored list says "accent", the submission checked none.
+		$failed = new \ReflectionProperty( Outpost_Appearance_Settings_Page::class, 'failed_save' );
+		$failed->setValue( null, $stored[0] );
+		$is_bypassed = new \ReflectionMethod( Outpost_Appearance_Settings_Page::class, 'is_bypassed' );
+		$this->assertFalse( $is_bypassed->invoke( null, 'accent' ) );
+		$failed->setValue( null, null );
+		$this->assertTrue( $is_bypassed->invoke( null, 'accent' ) );
+	}
+
+	public function test_two_rejected_saves_each_restore_their_own_values(): void {
+		$first  = $this->submit( array( 'colors_night' => array( 'bg' => 'banana-a' ) ) );
+		$second = $this->submit( array( 'colors_night' => array( 'bg' => 'banana-b' ) ) );
+
+		$this->assertMatchesRegularExpression( '/id="outpost-color-night-bg"[^>]*value="banana-a"/', $this->render_after_error( $first ) );
+		$this->assertMatchesRegularExpression( '/id="outpost-color-night-bg"[^>]*value="banana-b"/', $this->render_after_error( $second ) );
+	}
+
+	public function test_another_users_token_restores_nothing(): void {
+		$token = $this->submit( array( 'colors_night' => array( 'bg' => 'banana' ) ) );
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{12}$/', $token );
+		$this->current_user_id = 43;
+		$html                  = $this->render_after_error( $token );
+		$this->assertStringNotContainsString( 'banana', $html );
 		$this->assertStringNotContainsString( 'aria-invalid', $html );
+	}
+
+	public function test_a_fresh_visit_after_a_rejected_save_shows_stored_values(): void {
+		$token = $this->submit( array( 'colors_night' => array( 'bg' => 'banana' ) ) );
+		$_GET = array();
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'banana', $html );
+		$this->assertStringNotContainsString( 'aria-invalid', $html );
+
+		// The rejected submission is still waiting for its own redirect.
+		$this->assertMatchesRegularExpression( '/value="banana"[^>]*aria-invalid="true"/', $this->render_after_error( $token ) );
 	}
 
 	public function test_render_ignores_unknown_notice(): void {

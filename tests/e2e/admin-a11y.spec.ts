@@ -164,3 +164,115 @@ test('Outpost Appearance: a rejected color keeps the input, names the field and 
 	);
 	await expect(page.locator('[aria-invalid="true"]')).toHaveCount(0);
 });
+
+const APPEARANCE = '/wp-admin/admin.php?page=outpost-appearance';
+
+/** Put the fields these tests touch back to inherited values. */
+async function resetAppearance(page: Page): Promise<void> {
+	await open(page, APPEARANCE);
+	await page.locator('#outpost-color-day-text').fill('');
+	await page.locator('#outpost-color-night-bg').fill('');
+	const bypass = page.locator('input[name="bypass_contrast[text]"]');
+	if ((await bypass.count()) > 0) {
+		await bypass.uncheck();
+	}
+	await page.locator('#outpost-color-night-bg').press('Enter');
+	await page.waitForURL(/notice=saved/);
+}
+
+test('Outpost Appearance: the color the error suggests saves', async ({
+	page,
+}) => {
+	await open(page, APPEARANCE);
+	const bg = page.locator('#outpost-color-night-bg');
+	await bg.fill('banana');
+	await bg.press('Enter');
+	await page.waitForURL(/notice=error/);
+
+	const message =
+		(await page.locator('#outpost-color-night-bg-error').textContent()) ??
+		'';
+	const suggestions =
+		message.match(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g) ?? [];
+	expect(suggestions.length, message).toBeGreaterThan(0);
+
+	try {
+		for (const suggestion of suggestions) {
+			await bg.fill(suggestion);
+			await bg.press('Enter');
+			await page.waitForURL(/notice=(saved|error)/);
+			expect(page.url(), `${suggestion} saves`).toContain('notice=saved');
+			await expect(page.locator('#outpost-color-night-bg')).toHaveValue(
+				suggestion
+			);
+		}
+	} finally {
+		await resetAppearance(page);
+	}
+});
+
+test('Outpost Appearance: a rejected save keeps the "Override anyway" choice', async ({
+	page,
+}) => {
+	await open(page, APPEARANCE);
+	// A light day text color gets auto-adjusted, which shows the checkbox.
+	await page.locator('#outpost-color-day-text').fill('#cccccc');
+	await page.locator('#outpost-color-day-text').press('Enter');
+	await page.waitForURL(/notice=saved/);
+
+	try {
+		const bypass = page.locator('input[name="bypass_contrast[text]"]');
+		await expect(bypass).toHaveCount(1);
+		await bypass.check();
+		const bg = page.locator('#outpost-color-night-bg');
+		await bg.fill('banana');
+		await bg.press('Enter');
+		await page.waitForURL(/notice=error/);
+
+		await expect(
+			page.locator('input[name="bypass_contrast[text]"]')
+		).toBeChecked();
+		await expect(page.locator('#outpost-color-night-bg')).toHaveValue(
+			'banana'
+		);
+	} finally {
+		await resetAppearance(page);
+	}
+});
+
+test('Outpost Appearance: two tabs that both fail each get their own values back', async ({
+	page,
+}) => {
+	await open(page, APPEARANCE);
+	const form = page.locator('form.outpost-appearance-form');
+	const fields: Record<string, string> = {
+		action: (await form.locator('input[name="action"]').inputValue()) ?? '',
+		outpost_appearance_nonce:
+			(await form
+				.locator('input[name="outpost_appearance_nonce"]')
+				.inputValue()) ?? '',
+	};
+
+	// Post both before following either redirect, as two tabs would.
+	const locations: string[] = [];
+	for (const value of ['banana-a', 'banana-b']) {
+		const response = await page.request.post('/wp-admin/admin-post.php', {
+			form: { ...fields, 'colors_night[bg]': value },
+			maxRedirects: 0,
+		});
+		expect(response.status()).toBe(302);
+		locations.push(response.headers()['location'] ?? '');
+	}
+
+	for (const [i, value] of ['banana-a', 'banana-b'].entries()) {
+		await page.goto(locations[i] ?? '');
+		await expect(
+			page.locator('#outpost-color-night-bg'),
+			`tab ${i + 1}`
+		).toHaveValue(value);
+		await expect(page.locator('#outpost-color-night-bg')).toHaveAttribute(
+			'aria-invalid',
+			'true'
+		);
+	}
+});
