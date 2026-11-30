@@ -41,18 +41,6 @@ final class Outpost_Appearance_Settings_Page {
 	public const NONCE_ACTION = 'outpost_appearance_save';
 	public const SAVE_ACTION  = 'outpost_appearance_save_settings';
 
-	/** Query arg naming the rejected submission a redirect restores. */
-	public const SAVE_TOKEN_ARG = 'outpost_save';
-
-	/**
-	 * A rejected save, read once from the per-user transient while the
-	 * form renders: the message, the failing field's id, and every value
-	 * the user submitted so nothing they typed is lost.
-	 *
-	 * @var array{message:string,field:string,values:array<string,mixed>}|null
-	 */
-	private static ?array $failed_save = null;
-
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'register_menu' ) );
 		add_action( 'admin_post_' . self::SAVE_ACTION, array( self::class, 'handle_save' ) );
@@ -73,19 +61,11 @@ final class Outpost_Appearance_Settings_Page {
 		if ( ! current_user_can( 'edit_posts' ) ) {
 			wp_die( esc_html__( 'You do not have permission to access this page.', 'outpost-mobile-publishing' ) );
 		}
-		$user_id           = (int) get_current_user_id();
-		$mode_pref         = Outpost_Mode_Controller::get_mode( $user_id );
-		$source            = Outpost_Style_Source::get_source( $user_id );
-		$day               = Outpost_Token_Resolver::resolve( $user_id, 'day', $source );
-		$night             = Outpost_Token_Resolver::resolve( $user_id, 'night', $source );
-		self::$failed_save = self::take_failed_save( $user_id );
-		$submitted         = self::$failed_save['values'] ?? array();
-		if ( is_string( $submitted['mode_preference'] ?? null ) && isset( self::mode_options()[ $submitted['mode_preference'] ] ) ) {
-			$mode_pref = $submitted['mode_preference'];
-		}
-		if ( is_string( $submitted['style_source'] ?? null ) && isset( self::source_options()[ $submitted['style_source'] ] ) ) {
-			$source = $submitted['style_source'];
-		}
+		$user_id   = (int) get_current_user_id();
+		$mode_pref = Outpost_Mode_Controller::get_mode( $user_id );
+		$source    = Outpost_Style_Source::get_source( $user_id );
+		$day       = Outpost_Token_Resolver::resolve( $user_id, 'day', $source );
+		$night     = Outpost_Token_Resolver::resolve( $user_id, 'night', $source );
 
 		?>
 		<div class="wrap outpost-appearance-wrap">
@@ -171,7 +151,6 @@ final class Outpost_Appearance_Settings_Page {
 			<?php self::render_inline_styles(); ?>
 		</div>
 		<?php
-		self::$failed_save = null;
 	}
 
 	/**
@@ -198,23 +177,6 @@ final class Outpost_Appearance_Settings_Page {
 		$bypass_in = isset( $_POST['bypass_contrast'] ) && is_array( $_POST['bypass_contrast'] )
 			? self::checked_keys( array_map( 'rest_sanitize_boolean', wp_unslash( (array) $_POST['bypass_contrast'] ) ) )
 			: array();
-		// Which "Override anyway" boxes the form showed, checked or not, so a
-		// rejected save can show the same boxes again.
-		$offered_in = isset( $_POST['bypass_contrast_offered'] ) && is_array( $_POST['bypass_contrast_offered'] )
-			? self::checked_keys( array_map( 'rest_sanitize_boolean', wp_unslash( (array) $_POST['bypass_contrast_offered'] ) ) )
-			: array();
-		// Each row's box has its own name (`bypass_contrast_row[mode__slug]`),
-		// so a rejected save can restore each row as submitted. The saved
-		// override stays per token: a box checked in either mode bypasses it.
-		$rows_in = isset( $_POST['bypass_contrast_row'] ) && is_array( $_POST['bypass_contrast_row'] )
-			? self::checked_keys( array_map( 'rest_sanitize_boolean', wp_unslash( (array) $_POST['bypass_contrast_row'] ) ) )
-			: array();
-		foreach ( $rows_in as $row ) {
-			$parts = explode( '__', $row, 2 );
-			if ( 2 === count( $parts ) && isset( self::color_field_labels()[ $parts[1] ] ) && ! in_array( $parts[1], $bypass_in, true ) ) {
-				$bypass_in[] = $parts[1];
-			}
-		}
 
 		$payload = array(
 			'mode_preference' => $mode_pref,
@@ -246,24 +208,9 @@ final class Outpost_Appearance_Settings_Page {
 		if ( $response instanceof \WP_Error ) {
 			// The message rides in a short-lived per-user transient, not the
 			// redirect URL, so the notice never prints text a link supplied
-			// (T10-S3-13, F-11). It is shown once, escaped, on this screen,
-			// with the submitted values so the form comes back as typed.
-			// One slot per submission, so two tabs that both fail each get
-			// their own values back.
-			$token = bin2hex( random_bytes( 6 ) );
-			set_transient(
-				self::notice_key( $user_id, $token ),
-				array(
-					'message' => self::field_error_message( $response ),
-					'field'   => self::field_error_id( $response ),
-					'values'  => $payload + array(
-						'bypass_offered' => $offered_in,
-						'bypass_rows'    => $rows_in,
-					),
-				),
-				MINUTE_IN_SECONDS
-			);
-			self::redirect_with_notice( 'error', $token );
+			// (T10-S3-13, F-11). It is shown once, escaped, on this screen.
+			set_transient( self::notice_key( $user_id ), $response->get_error_message(), MINUTE_IN_SECONDS );
+			self::redirect_with_notice( 'error' );
 			return;
 		}
 
@@ -301,12 +248,9 @@ final class Outpost_Appearance_Settings_Page {
 	private static function render_color_row( string $mode_key, string $slug, string $field_label, array $resolved ): void {
 		$value      = (string) ( $resolved['colors'][ $slug ] ?? '' );
 		$source     = (string) ( $resolved['sources'][ 'colors.' . $slug ] ?? 'default' );
-		$adjusted   = null === self::$failed_save
-			? ( $resolved['adjusted'][ $slug ] ?? null )
-			: self::restored_adjustment( $mode_key, $slug, $resolved );
+		$adjusted   = $resolved['adjusted'][ $slug ] ?? null;
 		$input_id   = 'outpost-color-' . $mode_key . '-' . $slug;
 		$input_name = 'colors_' . $mode_key . '[' . $slug . ']';
-		$shown      = self::submitted_value( $mode_key, 'colors', $slug ) ?? self::value_or_blank( $value, $source );
 		?>
 		<tr class="outpost-appearance-row outpost-appearance-row--color">
 			<th scope="row">
@@ -318,41 +262,33 @@ final class Outpost_Appearance_Settings_Page {
 					name="<?php echo esc_attr( $input_name ); ?>"
 					type="text"
 					class="regular-text code outpost-appearance-color-input"
-					value="<?php echo esc_attr( $shown ); ?>"
+					value="<?php echo esc_attr( self::value_or_blank( $value, $source ) ); ?>"
 					placeholder="<?php echo esc_attr( $value ); ?>"
 					data-mode="<?php echo esc_attr( $mode_key ); ?>"
 					data-slug="<?php echo esc_attr( $slug ); ?>"
-					<?php self::invalid_attributes( $input_id ); ?>
 				>
 				<span class="outpost-appearance-source-badge outpost-appearance-source-badge--<?php echo esc_attr( $source ); ?>">
 					<?php echo esc_html( self::source_label( $source ) ); ?>
 				</span>
-				<?php self::render_field_error( $input_id ); ?>
-				<?php if ( self::offers_bypass( $mode_key, $slug, $adjusted ) ) : ?>
+				<?php if ( is_array( $adjusted ) ) : ?>
 					<p class="outpost-appearance-warning">
-						<?php if ( is_array( $adjusted ) ) : ?>
-							<strong><?php esc_html_e( 'Contrast adjustment applied.', 'outpost-mobile-publishing' ); ?></strong>
-							<?php
-							printf(
-								/* translators: 1: original color hex, 2: adjusted hex, 3: ratio before, 4: ratio after. */
-								esc_html__( 'Your %1$s rendered at %3$s:1 against the surface; auto-adjusted to %2$s for %4$s:1.', 'outpost-mobile-publishing' ),
-								esc_html( (string) ( $adjusted['original'] ?? '' ) ),
-								esc_html( (string) ( $adjusted['applied'] ?? '' ) ),
-								esc_html( (string) round( (float) ( $adjusted['ratio_before'] ?? 0 ), 2 ) ),
-								esc_html( (string) round( (float) ( $adjusted['ratio_after'] ?? 0 ), 2 ) )
-							);
-							?>
-						<?php else : ?>
-							<strong><?php esc_html_e( 'Contrast adjustment', 'outpost-mobile-publishing' ); ?></strong>
-							<?php esc_html_e( 'Your earlier form offered this choice, so it is kept as you left it.', 'outpost-mobile-publishing' ); ?>
-						<?php endif; ?>
-						<input type="hidden" name="bypass_contrast_offered[<?php echo esc_attr( $mode_key . '__' . $slug ); ?>]" value="1">
+						<strong><?php esc_html_e( 'Contrast adjustment applied.', 'outpost-mobile-publishing' ); ?></strong>
+						<?php
+						printf(
+							/* translators: 1: original color hex, 2: adjusted hex, 3: ratio before, 4: ratio after. */
+							esc_html__( 'Your %1$s rendered at %3$s:1 against the surface; auto-adjusted to %2$s for %4$s:1.', 'outpost-mobile-publishing' ),
+							esc_html( (string) ( $adjusted['original'] ?? '' ) ),
+							esc_html( (string) ( $adjusted['applied'] ?? '' ) ),
+							esc_html( (string) round( (float) ( $adjusted['ratio_before'] ?? 0 ), 2 ) ),
+							esc_html( (string) round( (float) ( $adjusted['ratio_after'] ?? 0 ), 2 ) )
+						);
+						?>
 						<label class="outpost-appearance-bypass">
 							<input
 								type="checkbox"
-								name="bypass_contrast_row[<?php echo esc_attr( $mode_key . '__' . $slug ); ?>]"
+								name="bypass_contrast[<?php echo esc_attr( $slug ); ?>]"
 								value="1"
-								<?php checked( self::is_bypassed( $mode_key, $slug ) ); ?>
+								<?php checked( self::is_bypassed( $slug ) ); ?>
 							>
 							<?php esc_html_e( 'Override anyway (keep my color, accept the lower contrast)', 'outpost-mobile-publishing' ); ?>
 						</label>
@@ -371,7 +307,6 @@ final class Outpost_Appearance_Settings_Page {
 		$source     = (string) ( $resolved['sources'][ 'fonts.' . $slug ] ?? 'default' );
 		$input_id   = 'outpost-font-' . $mode_key . '-' . $slug;
 		$input_name = 'fonts_' . $mode_key . '[' . $slug . ']';
-		$shown      = self::submitted_value( $mode_key, 'fonts', $slug ) ?? self::value_or_blank( $value, $source );
 		?>
 		<tr class="outpost-appearance-row outpost-appearance-row--font">
 			<th scope="row">
@@ -383,16 +318,14 @@ final class Outpost_Appearance_Settings_Page {
 					name="<?php echo esc_attr( $input_name ); ?>"
 					type="text"
 					class="regular-text outpost-appearance-font-input"
-					value="<?php echo esc_attr( $shown ); ?>"
+					value="<?php echo esc_attr( self::value_or_blank( $value, $source ) ); ?>"
 					placeholder="<?php echo esc_attr( $value ); ?>"
 					data-mode="<?php echo esc_attr( $mode_key ); ?>"
 					data-slug="<?php echo esc_attr( $slug ); ?>"
-					<?php self::invalid_attributes( $input_id ); ?>
 				>
 				<span class="outpost-appearance-source-badge outpost-appearance-source-badge--<?php echo esc_attr( $source ); ?>">
 					<?php echo esc_html( self::source_label( $source ) ); ?>
 				</span>
-				<?php self::render_field_error( $input_id ); ?>
 				<p class="description">
 					<?php esc_html_e( 'Paste a CSS font-family value. Outpost picks up custom fonts your theme already loads — installing fonts is your theme\'s job.', 'outpost-mobile-publishing' ); ?>
 				</p>
@@ -401,110 +334,9 @@ final class Outpost_Appearance_Settings_Page {
 		<?php
 	}
 
-	/**
-	 * Read and clear the rejected save for this user. Only an error notice
-	 * reads it, and only for the submission its token names.
-	 *
-	 * @return array{message:string,field:string,values:array<string,mixed>}|null
-	 */
-	private static function take_failed_save( int $user_id ): ?array {
-		if ( 'error' !== Outpost_Request_Headers::query_key( 'notice' ) ) {
-			return null;
-		}
-		$token = Outpost_Request_Headers::query_key( self::SAVE_TOKEN_ARG );
-		if ( 1 !== preg_match( '/^[0-9a-f]{12}$/', $token ) ) {
-			return null;
-		}
-		$key    = self::notice_key( $user_id, $token );
-		$stored = get_transient( $key );
-		// A HEAD request (a link checker, say) renders no form, so it must
-		// not use up the submission the user is about to see.
-		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
-		if ( 'HEAD' !== $method ) {
-			delete_transient( $key );
-		}
-		if ( ! is_array( $stored ) ) {
-			return null;
-		}
-		return array(
-			'message' => is_string( $stored['message'] ?? null ) ? $stored['message'] : '',
-			'field'   => is_string( $stored['field'] ?? null ) ? $stored['field'] : '',
-			'values'  => is_array( $stored['values'] ?? null ) ? $stored['values'] : array(),
-		);
-	}
-
-	/** The value the user submitted for a token in a rejected save, if any. */
-	private static function submitted_value( string $mode, string $group, string $slug ): ?string {
-		$value = self::$failed_save['values'][ $mode ][ $group ][ $slug ] ?? null;
-		return is_string( $value ) ? $value : null;
-	}
-
-	/** Field id of the token a REST validation error rejected, or ''. */
-	private static function field_error_id( \WP_Error $error ): string {
-		$data  = $error->get_error_data();
-		$mode  = is_array( $data ) && is_string( $data['mode'] ?? null ) ? $data['mode'] : '';
-		$group = is_array( $data ) && is_string( $data['group'] ?? null ) ? $data['group'] : '';
-		$slug  = is_array( $data ) && is_string( $data['slug'] ?? null ) ? $data['slug'] : '';
-		$known = 'colors' === $group ? self::color_field_labels() : ( 'fonts' === $group ? self::font_field_labels() : array() );
-		if ( ! in_array( $mode, array( 'day', 'night' ), true ) || ! isset( $known[ $slug ] ) ) {
-			return '';
-		}
-		return ( 'colors' === $group ? 'outpost-color-' : 'outpost-font-' ) . $mode . '-' . $slug;
-	}
-
-	/** The error in the words the form uses: field label and mode. */
-	private static function field_error_message( \WP_Error $error ): string {
-		$data  = $error->get_error_data();
-		$mode  = is_array( $data ) && is_string( $data['mode'] ?? null ) ? $data['mode'] : '';
-		$group = is_array( $data ) && is_string( $data['group'] ?? null ) ? $data['group'] : '';
-		$slug  = is_array( $data ) && is_string( $data['slug'] ?? null ) ? $data['slug'] : '';
-		if ( '' === self::field_error_id( $error ) ) {
-			return $error->get_error_message();
-		}
-		$mode_label = 'day' === $mode ? __( 'Day mode', 'outpost-mobile-publishing' ) : __( 'Night mode', 'outpost-mobile-publishing' );
-		if ( 'colors' === $group ) {
-			return sprintf(
-				/* translators: 1: field label, e.g. "Background", 2: "Day mode" or "Night mode". */
-				__( '%1$s, %2$s: enter a CSS color such as #1d2327 or rgb(29, 35, 39), or leave it empty to use the default.', 'outpost-mobile-publishing' ),
-				self::color_field_labels()[ $slug ],
-				$mode_label
-			);
-		}
-		return sprintf(
-			/* translators: 1: field label, e.g. "Body font", 2: "Day mode" or "Night mode". */
-			__( '%1$s, %2$s: enter a CSS font-family value such as Georgia, serif, or leave it empty to use the default.', 'outpost-mobile-publishing' ),
-			self::font_field_labels()[ $slug ],
-			$mode_label
-		);
-	}
-
-	/** aria-invalid and aria-describedby on the field a save rejected. */
-	private static function invalid_attributes( string $input_id ): void {
-		if ( ( self::$failed_save['field'] ?? '' ) !== $input_id ) {
-			return;
-		}
-		printf( 'aria-invalid="true" aria-describedby="%s"', esc_attr( $input_id . '-error' ) );
-	}
-
-	/** The inline error under the field a save rejected. */
-	private static function render_field_error( string $input_id ): void {
-		if ( ( self::$failed_save['field'] ?? '' ) !== $input_id ) {
-			return;
-		}
-		printf(
-			'<p id="%1$s" class="outpost-appearance-field-error"><strong>%2$s</strong> %3$s</p>',
-			esc_attr( $input_id . '-error' ),
-			esc_html__( 'Error:', 'outpost-mobile-publishing' ),
-			esc_html( self::$failed_save['message'] ?? '' )
-		);
-	}
-
-	/**
-	 * Transient that carries one rejected save to its own redirect: the
-	 * user id keeps users apart, the token keeps submissions apart.
-	 */
-	private static function notice_key( int $user_id, string $token ): string {
-		return 'outpost_appearance_notice_' . $user_id . '_' . $token;
+	/** Per-user transient that carries a save error to the next page view. */
+	private static function notice_key( int $user_id ): string {
+		return 'outpost_appearance_notice_' . $user_id;
 	}
 
 	private static function render_admin_notice(): void {
@@ -517,32 +349,24 @@ final class Outpost_Appearance_Settings_Page {
 				);
 				break;
 			case 'error':
-				$message = self::$failed_save['message'] ?? '';
-				$message = '' === $message ? __( 'Save failed.', 'outpost-mobile-publishing' ) : $message;
-				$field   = self::$failed_save['field'] ?? '';
-				if ( '' === $field ) {
-					printf( '<div class="notice notice-error is-dismissible"><p>%s</p></div>', esc_html( $message ) );
-					break;
-				}
-				// The notice links to the field the save rejected.
+				$key     = self::notice_key( (int) get_current_user_id() );
+				$stored  = get_transient( $key );
+				$message = is_string( $stored ) ? $stored : '';
+				delete_transient( $key );
 				printf(
-					'<div class="notice notice-error is-dismissible"><p><a href="#%1$s">%2$s</a></p></div>',
-					esc_attr( $field ),
-					esc_html( $message )
+					'<div class="notice notice-error is-dismissible"><p>%s</p></div>',
+					esc_html( '' === $message ? __( 'Save failed.', 'outpost-mobile-publishing' ) : $message )
 				);
 				break;
 		}
 	}
 
-	private static function redirect_with_notice( string $notice, string $token = '' ): void {
+	private static function redirect_with_notice( string $notice ): void {
 		$args = array(
 			'page'   => self::PAGE_SLUG,
 			'notice' => $notice,
 		);
-		if ( '' !== $token ) {
-			$args[ self::SAVE_TOKEN_ARG ] = $token;
-		}
-		$url = add_query_arg( $args, admin_url( 'admin.php' ) );
+		$url  = add_query_arg( $args, admin_url( 'admin.php' ) );
 		if ( ! defined( 'OUTPOST_TESTING_PWA_SHELL' ) ) {
 			wp_safe_redirect( $url );
 			exit;
@@ -795,74 +619,7 @@ final class Outpost_Appearance_Settings_Page {
 		return 'override' === $source ? $value : '';
 	}
 
-	/**
-	 * The contrast figures for a restored row, computed from the rejected
-	 * submission's own color (and surface, when it sent one), so the row
-	 * never shows figures for a color another tab saved since. Null when the
-	 * submission left the color empty or it needs no adjustment.
-	 *
-	 * @param array<string,mixed> $resolved
-	 * @return array{original:string,applied:string,ratio_before:float,ratio_after:float}|null
-	 */
-	private static function restored_adjustment( string $mode_key, string $slug, array $resolved ): ?array {
-		$fg = self::submitted_value( $mode_key, 'colors', $slug );
-		if ( null === $fg || '' === trim( $fg ) ) {
-			return null;
-		}
-		$bg = self::submitted_value( $mode_key, 'colors', 'surface' );
-		if ( null === $bg || '' === trim( $bg ) ) {
-			$bg = (string) ( $resolved['colors']['surface'] ?? '' );
-		}
-		return Outpost_Token_Resolver::contrast_adjustment( $slug, trim( $fg ), trim( $bg ) );
-	}
-
-	/**
-	 * Whether a color row shows the "Override anyway" box. While a rejected
-	 * save is restored, the submission decides: each row whose box it
-	 * showed (`bypass_contrast_offered[mode__slug]`) shows it again, whatever
-	 * the stored colors need now. A submission without those markers puts a
-	 * checked box back on the row the resolver adjusted, or else the Day
-	 * row. With no rejected save, the box shows where the resolver adjusted.
-	 *
-	 * @param array<string,mixed>|null $adjusted Resolver adjustment, if any.
-	 */
-	private static function offers_bypass( string $mode_key, string $slug, $adjusted ): bool {
-		$values = self::$failed_save['values'] ?? null;
-		if ( ! is_array( $values ) ) {
-			return is_array( $adjusted );
-		}
-		$row     = $mode_key . '__' . $slug;
-		$offered = is_array( $values['bypass_offered'] ?? null ) ? $values['bypass_offered'] : array();
-		$rows    = is_array( $values['bypass_rows'] ?? null ) ? $values['bypass_rows'] : array();
-		if ( array() !== $offered || array() !== $rows ) {
-			return in_array( $row, $offered, true ) || in_array( $row, $rows, true );
-		}
-		$checked = is_array( $values['bypass_contrast'] ?? null ) ? $values['bypass_contrast'] : array();
-		if ( ! in_array( $slug, $checked, true ) ) {
-			return false;
-		}
-		return is_array( $adjusted ) || 'day' === $mode_key;
-	}
-
-	/**
-	 * Whether a row's "Override anyway" box is checked. A rejected save
-	 * restores each row to its own submitted state; one row's check never
-	 * spreads to the other mode. A submission from a form without per-row
-	 * boxes falls back to the token-wide list it sent.
-	 */
-	private static function is_bypassed( string $mode_key, string $slug ): bool {
-		$values = self::$failed_save['values'] ?? null;
-		if ( is_array( $values ) ) {
-			$rows = is_array( $values['bypass_rows'] ?? null ) ? $values['bypass_rows'] : array();
-			if ( array() !== $rows ) {
-				return in_array( $mode_key . '__' . $slug, $rows, true );
-			}
-			$offered = is_array( $values['bypass_offered'] ?? null ) ? $values['bypass_offered'] : array();
-			$checked = is_array( $values['bypass_contrast'] ?? null ) ? $values['bypass_contrast'] : array();
-			return array() === $offered || array() !== $checked
-				? in_array( $slug, $checked, true )
-				: false;
-		}
+	private static function is_bypassed( string $slug ): bool {
 		$user_id  = (int) get_current_user_id();
 		$override = get_user_meta( $user_id, Outpost_Token_Resolver::OVERRIDE_META_KEY, true );
 		if ( ! is_array( $override ) ) {
@@ -897,14 +654,6 @@ final class Outpost_Appearance_Settings_Page {
 		}
 		wp_enqueue_script( 'outpost-appearance-preview' );
 		wp_add_inline_script( 'outpost-appearance-preview', self::preview_script() );
-		if ( '' !== ( self::$failed_save['field'] ?? '' ) ) {
-			// outpost-appearance-focus-error: land keyboard and screen
-			// reader users on the field the save rejected.
-			wp_add_inline_script(
-				'outpost-appearance-preview',
-				'(function(){var f=document.querySelector(\'.outpost-appearance-form [aria-invalid="true"]\');if(f){f.focus();}})();'
-			);
-		}
 	}
 
 	/**
@@ -1004,9 +753,7 @@ JS;
 			. '.outpost-appearance-bypass { display: block; margin-top: 4px; }'
 			. '.outpost-appearance-mode__option { display: inline-block; margin-right: 16px; }'
 			. '.outpost-appearance-preview-controls { margin: 12px 0; }'
-			. '.outpost-appearance-preview-controls label { margin-right: 12px; }'
-			. '.outpost-appearance-field-error { color: #b32d2e; margin: 4px 0 0; }'
-			. '.outpost-appearance-form [aria-invalid="true"] { border-color: #b32d2e; box-shadow: 0 0 0 1px #b32d2e; }';
+			. '.outpost-appearance-preview-controls label { margin-right: 12px; }';
 
 		if ( ! wp_style_is( 'outpost-appearance-inline', 'registered' ) ) {
 			wp_register_style( 'outpost-appearance-inline', false, array(), OUTPOST_VERSION );

@@ -136,8 +136,7 @@ final class Outpost_Settings {
 			__( 'Default Post variant', 'outpost-mobile-publishing' ),
 			array( self::class, 'render_default_variant_field' ),
 			'outpost-settings',
-			'outpost_settings_main',
-			array( 'label_for' => 'default_post_variant' )
+			'outpost_settings_main'
 		);
 
 		add_settings_field(
@@ -153,8 +152,7 @@ final class Outpost_Settings {
 			__( 'Default tags', 'outpost-mobile-publishing' ),
 			array( self::class, 'render_default_tags_field' ),
 			'outpost-settings',
-			'outpost_settings_main',
-			array( 'label_for' => 'default_tags' )
+			'outpost_settings_main'
 		);
 
 		add_settings_field(

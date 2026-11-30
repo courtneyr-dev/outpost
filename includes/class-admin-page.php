@@ -350,12 +350,6 @@ final class Outpost_Admin_Page {
 							</button>
 							<details class="outpost-admin__bookmarklet-details">
 								<summary><?php echo esc_html__( 'Show source', 'outpost-mobile-publishing' ); ?></summary>
-								<label class="screen-reader-text" for="<?php echo esc_attr( $source_id ); ?>">
-									<?php
-									/* translators: %s: variant label, e.g. "Reply" */
-									echo esc_html( sprintf( __( 'Bookmarklet source: %s', 'outpost-mobile-publishing' ), $label ) );
-									?>
-								</label>
 								<textarea
 									readonly
 									rows="3"

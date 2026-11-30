@@ -127,13 +127,6 @@ final class Outpost_Token_Resolver {
 		self::$theme_version_for_tests = $resolver;
 	}
 
-	/** Color tokens checked against the surface, with their minimum ratio. */
-	private const CONTRAST_TARGETS = array(
-		'text'           => Outpost_Contrast::TARGET_AA_BODY,
-		'text_secondary' => Outpost_Contrast::TARGET_AA_BODY,
-		'accent'         => Outpost_Contrast::TARGET_AA_LARGE,
-	);
-
 	/**
 	 * Resolve the full token set for a user + mode.
 	 *
@@ -618,50 +611,59 @@ final class Outpost_Token_Resolver {
 	 * @param array<string,array{original:string,applied:string,ratio_before:float,ratio_after:float}> $adjusted
 	 */
 	private static function enforce_contrast( array &$colors, array $override, array &$adjusted ): void {
+		$pairs  = array(
+			array(
+				'fg'     => 'text',
+				'bg'     => 'surface',
+				'target' => Outpost_Contrast::TARGET_AA_BODY,
+			),
+			array(
+				'fg'     => 'text_secondary',
+				'bg'     => 'surface',
+				'target' => Outpost_Contrast::TARGET_AA_BODY,
+			),
+			array(
+				'fg'     => 'accent',
+				'bg'     => 'surface',
+				'target' => Outpost_Contrast::TARGET_AA_LARGE,
+			),
+		);
 		$bypass = self::bypass_set( $override );
-		foreach ( array_keys( self::CONTRAST_TARGETS ) as $fg_slug ) {
+
+		foreach ( $pairs as $pair ) {
+			$fg_slug = $pair['fg'];
+			$bg_slug = $pair['bg'];
+			$target  = $pair['target'];
 			if ( in_array( $fg_slug, $bypass, true ) ) {
 				continue;
 			}
-			$entry = self::contrast_adjustment( $fg_slug, $colors[ $fg_slug ] ?? '', $colors['surface'] ?? '' );
-			if ( null === $entry ) {
+			$fg = $colors[ $fg_slug ] ?? '';
+			$bg = $colors[ $bg_slug ] ?? '';
+			if ( '' === $fg || '' === $bg ) {
 				continue;
 			}
-			$colors[ $fg_slug ]   = $entry['applied'];
-			$adjusted[ $fg_slug ] = $entry;
+			// Skip non-hex tokens (e.g. rgba tape/halftone) — Contrast
+			// math operates on opaque hex inputs.
+			if ( ! self::is_hex_like( $fg ) || ! self::is_hex_like( $bg ) ) {
+				continue;
+			}
+			$ratio_before = Outpost_Contrast::ratio( $fg, $bg );
+			if ( $ratio_before >= $target || 0.0 === $ratio_before ) {
+				continue;
+			}
+			$adjusted_fg = Outpost_Contrast::adjust_for_minimum( $fg, $bg, $target );
+			if ( $adjusted_fg === $fg ) {
+				continue;
+			}
+			$ratio_after          = Outpost_Contrast::ratio( $adjusted_fg, $bg );
+			$colors[ $fg_slug ]   = $adjusted_fg;
+			$adjusted[ $fg_slug ] = array(
+				'original'     => $fg,
+				'applied'      => $adjusted_fg,
+				'ratio_before' => $ratio_before,
+				'ratio_after'  => $ratio_after,
+			);
 		}
-	}
-
-	/**
-	 * The contrast adjustment the resolver would make to one color token
-	 * against a surface, or null when it needs none or can't be measured.
-	 *
-	 * @return array{original:string,applied:string,ratio_before:float,ratio_after:float}|null
-	 */
-	public static function contrast_adjustment( string $fg_slug, string $fg, string $bg ): ?array {
-		$target = self::CONTRAST_TARGETS[ $fg_slug ] ?? null;
-		if ( null === $target || '' === $fg || '' === $bg ) {
-			return null;
-		}
-		// Skip non-hex tokens (e.g. rgba tape/halftone) — Contrast
-		// math operates on opaque hex inputs.
-		if ( ! self::is_hex_like( $fg ) || ! self::is_hex_like( $bg ) ) {
-			return null;
-		}
-		$ratio_before = Outpost_Contrast::ratio( $fg, $bg );
-		if ( $ratio_before >= $target || 0.0 === $ratio_before ) {
-			return null;
-		}
-		$adjusted_fg = Outpost_Contrast::adjust_for_minimum( $fg, $bg, $target );
-		if ( $adjusted_fg === $fg ) {
-			return null;
-		}
-		return array(
-			'original'     => $fg,
-			'applied'      => $adjusted_fg,
-			'ratio_before' => $ratio_before,
-			'ratio_after'  => Outpost_Contrast::ratio( $adjusted_fg, $bg ),
-		);
 	}
 
 	/**
