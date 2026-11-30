@@ -183,6 +183,36 @@ final class SettingsTest extends TestCase {
 		$this->assertSame( 'Agent abilities', $sections['outpost_settings_agent_abilities'] );
 	}
 
+	public function test_composer_default_fields_label_their_controls(): void {
+		$args = array();
+		WP_Mock::userFunction( '__' )->andReturnUsing( static fn ( string $text ): string => $text );
+		WP_Mock::userFunction( 'register_setting' )->andReturn( true );
+		WP_Mock::userFunction( 'add_settings_section' )->andReturn( true );
+		WP_Mock::userFunction( 'add_settings_field' )->andReturnUsing(
+			static function ( string $id, string $title, $callback, string $page, string $section, array $field_args = array() ) use ( &$args ): void {
+				$args[ $id ] = $field_args;
+			}
+		);
+		WP_Mock::userFunction( 'get_option' )->andReturn( array() );
+		WP_Mock::userFunction( 'selected' )->andReturn( '' );
+		foreach ( array( 'esc_attr', 'esc_html', 'esc_attr__', 'esc_html__' ) as $fn ) {
+			WP_Mock::userFunction( $fn )->andReturnUsing( static fn ( $s ) => (string) $s );
+		}
+
+		Outpost_Settings::register_settings();
+
+		// WordPress turns label_for into <label for="…"> around the row title.
+		foreach ( array(
+			'default_post_variant' => 'render_default_variant_field',
+			'default_tags'         => 'render_default_tags_field',
+		) as $field => $renderer ) {
+			$this->assertSame( $field, $args[ $field ]['label_for'] ?? null, $field );
+			ob_start();
+			Outpost_Settings::$renderer();
+			$this->assertStringContainsString( 'id="' . $field . '"', (string) ob_get_clean(), $field );
+		}
+	}
+
 	/**
 	 * @dataProvider ability_option_value_provider
 	 *
