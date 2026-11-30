@@ -1,0 +1,67 @@
+# Temporary: runs the Playwright e2e suite for PR #376, which ci.yml has no
+# job for. Lives only on verify/376-e2e; delete the branch when done.
+name: Verify PR 376 e2e (temporary)
+
+on:
+  push:
+    branches: [verify/376-e2e]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-376-e2e-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Playwright e2e (wp-env)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Set up PHP 8.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.2'
+          tools: composer:v2
+          coverage: none
+
+      - run: npm ci --no-audit --no-fund
+
+      - run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Start wp-env
+        # Same start as ci.yml's integration job. playwright.config.ts targets
+        # the development site on :8888, and global-setup.ts calls wp-env run cli.
+        run: npm run wp-env:start
+
+      - name: Show the commit under test
+        run: git log -1 --format='%H %s'
+
+      - name: Run the full e2e suite
+        run: npx playwright test --reporter=list
+
+      - name: wp-env logs (on failure)
+        if: failure()
+        run: |
+          for project in $(docker ps -a --format '{{.Label "com.docker.compose.project"}}' | sort -u | grep -i wp-env || true); do
+            echo "===== $project ====="
+            docker compose --project-name "$project" logs --tail=300 || true
+          done
+
+      - name: Stop wp-env
+        if: always()
+        run: npm run wp-env:stop || true
