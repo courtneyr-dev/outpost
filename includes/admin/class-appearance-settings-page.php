@@ -203,6 +203,18 @@ final class Outpost_Appearance_Settings_Page {
 		$offered_in = isset( $_POST['bypass_contrast_offered'] ) && is_array( $_POST['bypass_contrast_offered'] )
 			? self::checked_keys( array_map( 'rest_sanitize_boolean', wp_unslash( (array) $_POST['bypass_contrast_offered'] ) ) )
 			: array();
+		// Each row's box has its own name (`bypass_contrast_row[mode__slug]`),
+		// so a rejected save can restore each row as submitted. The saved
+		// override stays per token: a box checked in either mode bypasses it.
+		$rows_in = isset( $_POST['bypass_contrast_row'] ) && is_array( $_POST['bypass_contrast_row'] )
+			? self::checked_keys( array_map( 'rest_sanitize_boolean', wp_unslash( (array) $_POST['bypass_contrast_row'] ) ) )
+			: array();
+		foreach ( $rows_in as $row ) {
+			$parts = explode( '__', $row, 2 );
+			if ( 2 === count( $parts ) && isset( self::color_field_labels()[ $parts[1] ] ) && ! in_array( $parts[1], $bypass_in, true ) ) {
+				$bypass_in[] = $parts[1];
+			}
+		}
 
 		$payload = array(
 			'mode_preference' => $mode_pref,
@@ -244,7 +256,10 @@ final class Outpost_Appearance_Settings_Page {
 				array(
 					'message' => self::field_error_message( $response ),
 					'field'   => self::field_error_id( $response ),
-					'values'  => $payload + array( 'bypass_offered' => $offered_in ),
+					'values'  => $payload + array(
+						'bypass_offered' => $offered_in,
+						'bypass_rows'    => $rows_in,
+					),
 				),
 				MINUTE_IN_SECONDS
 			);
@@ -286,7 +301,9 @@ final class Outpost_Appearance_Settings_Page {
 	private static function render_color_row( string $mode_key, string $slug, string $field_label, array $resolved ): void {
 		$value      = (string) ( $resolved['colors'][ $slug ] ?? '' );
 		$source     = (string) ( $resolved['sources'][ 'colors.' . $slug ] ?? 'default' );
-		$adjusted   = $resolved['adjusted'][ $slug ] ?? null;
+		$adjusted   = null === self::$failed_save
+			? ( $resolved['adjusted'][ $slug ] ?? null )
+			: self::restored_adjustment( $mode_key, $slug, $resolved );
 		$input_id   = 'outpost-color-' . $mode_key . '-' . $slug;
 		$input_name = 'colors_' . $mode_key . '[' . $slug . ']';
 		$shown      = self::submitted_value( $mode_key, 'colors', $slug ) ?? self::value_or_blank( $value, $source );
@@ -333,9 +350,9 @@ final class Outpost_Appearance_Settings_Page {
 						<label class="outpost-appearance-bypass">
 							<input
 								type="checkbox"
-								name="bypass_contrast[<?php echo esc_attr( $slug ); ?>]"
+								name="bypass_contrast_row[<?php echo esc_attr( $mode_key . '__' . $slug ); ?>]"
 								value="1"
-								<?php checked( self::is_bypassed( $slug ) ); ?>
+								<?php checked( self::is_bypassed( $mode_key, $slug ) ); ?>
 							>
 							<?php esc_html_e( 'Override anyway (keep my color, accept the lower contrast)', 'outpost-mobile-publishing' ); ?>
 						</label>
@@ -779,6 +796,27 @@ final class Outpost_Appearance_Settings_Page {
 	}
 
 	/**
+	 * The contrast figures for a restored row, computed from the rejected
+	 * submission's own color (and surface, when it sent one), so the row
+	 * never shows figures for a color another tab saved since. Null when the
+	 * submission left the color empty or it needs no adjustment.
+	 *
+	 * @param array<string,mixed> $resolved
+	 * @return array{original:string,applied:string,ratio_before:float,ratio_after:float}|null
+	 */
+	private static function restored_adjustment( string $mode_key, string $slug, array $resolved ): ?array {
+		$fg = self::submitted_value( $mode_key, 'colors', $slug );
+		if ( null === $fg || '' === trim( $fg ) ) {
+			return null;
+		}
+		$bg = self::submitted_value( $mode_key, 'colors', 'surface' );
+		if ( null === $bg || '' === trim( $bg ) ) {
+			$bg = (string) ( $resolved['colors']['surface'] ?? '' );
+		}
+		return Outpost_Token_Resolver::contrast_adjustment( $slug, trim( $fg ), trim( $bg ) );
+	}
+
+	/**
 	 * Whether a color row shows the "Override anyway" box. While a rejected
 	 * save is restored, the submission decides: each row whose box it
 	 * showed (`bypass_contrast_offered[mode__slug]`) shows it again, whatever
@@ -793,9 +831,11 @@ final class Outpost_Appearance_Settings_Page {
 		if ( ! is_array( $values ) ) {
 			return is_array( $adjusted );
 		}
+		$row     = $mode_key . '__' . $slug;
 		$offered = is_array( $values['bypass_offered'] ?? null ) ? $values['bypass_offered'] : array();
-		if ( array() !== $offered ) {
-			return in_array( $mode_key . '__' . $slug, $offered, true );
+		$rows    = is_array( $values['bypass_rows'] ?? null ) ? $values['bypass_rows'] : array();
+		if ( array() !== $offered || array() !== $rows ) {
+			return in_array( $row, $offered, true ) || in_array( $row, $rows, true );
 		}
 		$checked = is_array( $values['bypass_contrast'] ?? null ) ? $values['bypass_contrast'] : array();
 		if ( ! in_array( $slug, $checked, true ) ) {
@@ -804,11 +844,24 @@ final class Outpost_Appearance_Settings_Page {
 		return is_array( $adjusted ) || 'day' === $mode_key;
 	}
 
-	private static function is_bypassed( string $slug ): bool {
-		// A rejected save shows the boxes as submitted, unchecks included.
-		$submitted = self::$failed_save['values']['bypass_contrast'] ?? null;
-		if ( is_array( $submitted ) ) {
-			return in_array( $slug, $submitted, true );
+	/**
+	 * Whether a row's "Override anyway" box is checked. A rejected save
+	 * restores each row to its own submitted state; one row's check never
+	 * spreads to the other mode. A submission from a form without per-row
+	 * boxes falls back to the token-wide list it sent.
+	 */
+	private static function is_bypassed( string $mode_key, string $slug ): bool {
+		$values = self::$failed_save['values'] ?? null;
+		if ( is_array( $values ) ) {
+			$rows = is_array( $values['bypass_rows'] ?? null ) ? $values['bypass_rows'] : array();
+			if ( array() !== $rows ) {
+				return in_array( $mode_key . '__' . $slug, $rows, true );
+			}
+			$offered = is_array( $values['bypass_offered'] ?? null ) ? $values['bypass_offered'] : array();
+			$checked = is_array( $values['bypass_contrast'] ?? null ) ? $values['bypass_contrast'] : array();
+			return array() === $offered || array() !== $checked
+				? in_array( $slug, $checked, true )
+				: false;
 		}
 		$user_id  = (int) get_current_user_id();
 		$override = get_user_meta( $user_id, Outpost_Token_Resolver::OVERRIDE_META_KEY, true );

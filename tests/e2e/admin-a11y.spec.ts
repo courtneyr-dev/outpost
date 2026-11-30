@@ -170,14 +170,59 @@ const APPEARANCE = '/wp-admin/admin.php?page=outpost-appearance';
 /** Put the fields these tests touch back to inherited values. */
 async function resetAppearance(page: Page): Promise<void> {
 	await open(page, APPEARANCE);
-	await page.locator('#outpost-color-day-text').fill('');
-	await page.locator('#outpost-color-night-bg').fill('');
-	const bypass = page.locator('input[name="bypass_contrast[text]"]');
-	if ((await bypass.count()) > 0) {
-		await bypass.uncheck();
+	for (const id of [
+		'#outpost-color-day-text',
+		'#outpost-color-night-text',
+		'#outpost-color-night-bg',
+	]) {
+		await page.locator(id).fill('');
+	}
+	for (const box of await page
+		.locator('input[name^="bypass_contrast_row["]')
+		.all()) {
+		await box.uncheck();
 	}
 	await page.locator('#outpost-color-night-bg').press('Enter');
 	await page.waitForURL(/notice=saved/);
+}
+
+/**
+ * Submit the Appearance form from `page` and hold the error redirect, as
+ * if this tab hadn't followed it yet. Returns the redirect URL.
+ */
+async function submitAndHold(page: Page): Promise<string> {
+	let held = '';
+	await page.route('**/wp-admin/admin-post.php', async (route) => {
+		const response = await route.fetch({ maxRedirects: 0 });
+		held = new URL(
+			response.headers()['location'] ?? '',
+			route.request().url()
+		).toString();
+		await route.fulfill({
+			status: 200,
+			contentType: 'text/plain',
+			body: 'Held for the test.',
+		});
+	});
+	await page.locator('#outpost-color-night-bg').press('Enter');
+	await expect.poll(() => held).toContain('notice=error');
+	await page.unroute('**/wp-admin/admin-post.php');
+	return held;
+}
+
+/** Save colors in a second tab of the same session. */
+async function saveInAnotherTab(
+	page: Page,
+	colors: Record<string, string>
+): Promise<void> {
+	const tab = await page.context().newPage();
+	await open(tab, APPEARANCE);
+	for (const [id, value] of Object.entries(colors)) {
+		await tab.locator(id).fill(value);
+	}
+	await tab.locator('#outpost-color-night-bg').press('Enter');
+	await tab.waitForURL(/notice=saved/);
+	await tab.close();
 }
 
 test('Outpost Appearance: the color the error suggests saves', async ({
@@ -221,7 +266,9 @@ test('Outpost Appearance: a rejected save keeps the "Override anyway" choice', a
 	await page.waitForURL(/notice=saved/);
 
 	try {
-		const bypass = page.locator('input[name="bypass_contrast[text]"]');
+		const bypass = page.locator(
+			'input[name="bypass_contrast_row[day__text]"]'
+		);
 		await expect(bypass).toHaveCount(1);
 		await bypass.check();
 		const bg = page.locator('#outpost-color-night-bg');
@@ -230,7 +277,7 @@ test('Outpost Appearance: a rejected save keeps the "Override anyway" choice', a
 		await page.waitForURL(/notice=error/);
 
 		await expect(
-			page.locator('input[name="bypass_contrast[text]"]')
+			page.locator('input[name="bypass_contrast_row[day__text]"]')
 		).toBeChecked();
 		await expect(page.locator('#outpost-color-night-bg')).toHaveValue(
 			'banana'
@@ -290,7 +337,9 @@ test('Outpost Appearance: a checked override survives another tab saving first',
 		// Tab 1: check the override, enter an invalid night background, and
 		// submit, but hold the error redirect.
 		await page.locator('#outpost-color-day-text').fill('#cccccc');
-		await page.locator('input[name="bypass_contrast[text]"]').check();
+		await page
+			.locator('input[name="bypass_contrast_row[day__text]"]')
+			.check();
 		await page.locator('#outpost-color-night-bg').fill('banana');
 		let held = '';
 		await page.route('**/wp-admin/admin-post.php', async (route) => {
@@ -322,7 +371,9 @@ test('Outpost Appearance: a checked override survives another tab saving first',
 
 		// Tab 1 follows its redirect: the override is there and checked.
 		await page.goto(held);
-		const bypass = page.locator('input[name="bypass_contrast[text]"]');
+		const bypass = page.locator(
+			'input[name="bypass_contrast_row[day__text]"]'
+		);
 		await expect(bypass).toBeChecked();
 		await expect(page.locator('#outpost-color-day-text')).toHaveValue(
 			'#cccccc'
@@ -346,11 +397,99 @@ test('Outpost Appearance: a checked override survives another tab saving first',
 		await open(page, APPEARANCE);
 		await page.locator('#outpost-color-day-text').fill('');
 		await page.locator('#outpost-color-night-bg').fill('');
-		const bypass = page.locator('input[name="bypass_contrast[text]"]');
+		const bypass = page.locator(
+			'input[name="bypass_contrast_row[day__text]"]'
+		);
 		if ((await bypass.count()) > 0) {
 			await bypass.uncheck();
 		}
 		await page.locator('#outpost-color-night-bg').press('Enter');
 		await page.waitForURL(/notice=saved/);
+	}
+});
+
+test('Outpost Appearance: Day and Night override boxes each restore their own choice', async ({
+	page,
+}) => {
+	await open(page, APPEARANCE);
+	await page.locator('#outpost-color-day-text').fill('#cccccc');
+	await page.locator('#outpost-color-night-text').fill('#444444');
+	await page.locator('#outpost-color-night-text').press('Enter');
+	await page.waitForURL(/notice=saved/);
+
+	try {
+		// Each row's own box, whatever the form names it.
+		const day = page.locator(
+			'tr:has(#outpost-color-day-text) input[type="checkbox"]'
+		);
+		const night = page.locator(
+			'tr:has(#outpost-color-night-text) input[type="checkbox"]'
+		);
+		await expect(day).toHaveCount(1);
+		await expect(night).toHaveCount(1);
+
+		// Tab 1: retype both Text colors (a saved low-contrast color comes
+		// back as its adjusted value), check Day, leave Night unchecked, and
+		// enter an invalid background.
+		await page.locator('#outpost-color-day-text').fill('#cccccc');
+		await page.locator('#outpost-color-night-text').fill('#444444');
+		await day.check();
+		await night.uncheck();
+		await page.locator('#outpost-color-night-bg').fill('banana');
+		const held = await submitAndHold(page);
+
+		// Tab 2 saves contrast-safe Text colors in both modes.
+		await saveInAnotherTab(page, {
+			'#outpost-color-day-text': '#123456',
+			'#outpost-color-night-text': '#eeeeee',
+		});
+
+		await page.goto(held);
+		await expect(day).toBeChecked();
+		await expect(night).not.toBeChecked();
+
+		// Retry with Day cleared and unchecked, Night still unchecked: no
+		// override saves, so the Night text is contrast-adjusted again.
+		await page.locator('#outpost-color-day-text').fill('');
+		await day.uncheck();
+		await page.locator('#outpost-color-night-bg').fill('');
+		await page.locator('#outpost-color-night-bg').press('Enter');
+		await page.waitForURL(/notice=saved/);
+		await expect(
+			page.locator(
+				'tr:has(#outpost-color-night-text) .outpost-appearance-warning'
+			)
+		).toContainText('Contrast adjustment applied.');
+		await expect(night).not.toBeChecked();
+	} finally {
+		await resetAppearance(page);
+	}
+});
+
+test("Outpost Appearance: a restored row shows figures for its own color, not another tab's", async ({
+	page,
+}) => {
+	await open(page, APPEARANCE);
+	await page.locator('#outpost-color-day-text').fill('#cccccc');
+	await page.locator('#outpost-color-day-text').press('Enter');
+	await page.waitForURL(/notice=saved/);
+
+	try {
+		await page.locator('#outpost-color-day-text').fill('#cccccc');
+		await page.locator('#outpost-color-night-bg').fill('banana');
+		const held = await submitAndHold(page);
+		await saveInAnotherTab(page, { '#outpost-color-day-text': '#aaaaaa' });
+
+		await page.goto(held);
+		const warning = page.locator(
+			'tr:has(#outpost-color-day-text) .outpost-appearance-warning'
+		);
+		await expect(page.locator('#outpost-color-day-text')).toHaveValue(
+			'#cccccc'
+		);
+		await expect(warning).toContainText('#cccccc rendered at');
+		await expect(warning).not.toContainText('#aaaaaa');
+	} finally {
+		await resetAppearance(page);
 	}
 });
