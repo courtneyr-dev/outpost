@@ -16,6 +16,6 @@ describe( 'OutpostSidebar without slot components', () => {
 	it( 'renders nothing', () => {
 		delete globalThis.wp;
 		const { container } = render( <OutpostSidebar /> );
-		expect( container ).toBeEmptyDOMElement();
+		expect( container.innerHTML ).toBe( '' );
 	} );
 } );
