@@ -22,6 +22,9 @@ import { resolveSidebarSlots } from './slots.js';
  */
 export function OutpostSidebar() {
 	const { PluginSidebar, PluginSidebarMoreMenuItem } = resolveSidebarSlots();
+	if ( ! PluginSidebar || ! PluginSidebarMoreMenuItem ) {
+		return null;
+	}
 	return (
 		<>
 			<PluginSidebarMoreMenuItem target="outpost-sidebar" icon={ fingerpost }>

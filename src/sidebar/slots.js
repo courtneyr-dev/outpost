@@ -14,7 +14,7 @@ import * as editor from '@wordpress/editor';
 /**
  * @param {Object} [editorPackage]   The @wordpress/editor exports.
  * @param {Object} [editPostPackage] window.wp.editPost, when loaded.
- * @return {{PluginSidebar: Function, PluginSidebarMoreMenuItem: Function}} The slots.
+ * @return {{PluginSidebar: ?Function, PluginSidebarMoreMenuItem: ?Function}} The slots, or nulls when neither package has both.
  */
 export function resolveSidebarSlots(
 	editorPackage = editor,
@@ -29,8 +29,15 @@ export function resolveSidebarSlots(
 			PluginSidebarMoreMenuItem: editorPackage.PluginSidebarMoreMenuItem,
 		};
 	}
-	return {
-		PluginSidebar: editPostPackage?.PluginSidebar,
-		PluginSidebarMoreMenuItem: editPostPackage?.PluginSidebarMoreMenuItem,
-	};
+	if (
+		editPostPackage?.PluginSidebar &&
+		editPostPackage?.PluginSidebarMoreMenuItem
+	) {
+		return {
+			PluginSidebar: editPostPackage.PluginSidebar,
+			PluginSidebarMoreMenuItem: editPostPackage.PluginSidebarMoreMenuItem,
+		};
+	}
+	// Neither pair, as in the Site Editor on 6.5: the caller renders nothing.
+	return { PluginSidebar: null, PluginSidebarMoreMenuItem: null };
 }

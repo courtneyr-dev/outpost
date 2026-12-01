@@ -56,6 +56,13 @@ final class Outpost_Sidebar_Assets {
 	 * @since 0.1.79
 	 */
 	public static function enqueue(): void {
+		// enqueue_block_editor_assets also fires in the Site Editor and the
+		// widgets editor, where the post editor's sidebar slots may not load.
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || 'post' !== $screen->base ) {
+			return;
+		}
+
 		$plugin_dir = OUTPOST_PLUGIN_DIR;
 		$plugin_url = OUTPOST_PLUGIN_URL;
 
