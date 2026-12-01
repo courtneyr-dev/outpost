@@ -2,18 +2,18 @@
  * Outpost PluginSidebar component (G3.5c).
  *
  * Single PluginSidebar that Outpost panels hang off of, as `<PanelBody>`
- * sections. The slot components come from @wordpress/editor; the
- * edit-post package exports are deprecated since WordPress 6.6.
+ * sections. The slot components come from slots.js, which prefers
+ * @wordpress/editor and falls back to edit-post on WordPress 6.5.
  *
  * @file
  */
 
-import { PluginSidebar, PluginSidebarMoreMenuItem } from '@wordpress/editor';
 import { __ } from '@wordpress/i18n';
 
 import './outpost-sidebar.scss';
 import { FetchRecentPanel } from './fetch-recent/fetch-recent-panel.js';
 import { fingerpost } from '../icons/fingerpost.js';
+import { resolveSidebarSlots } from './slots.js';
 
 /**
  * Render the Outpost PluginSidebar.
@@ -21,6 +21,7 @@ import { fingerpost } from '../icons/fingerpost.js';
  * @return {JSX.Element} The sidebar tree.
  */
 export function OutpostSidebar() {
+	const { PluginSidebar, PluginSidebarMoreMenuItem } = resolveSidebarSlots();
 	return (
 		<>
 			<PluginSidebarMoreMenuItem target="outpost-sidebar" icon={ fingerpost }>

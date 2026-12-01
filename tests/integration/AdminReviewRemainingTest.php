@@ -113,12 +113,11 @@ final class AdminReviewRemainingTest extends TestCase {
 		$this->assertSame( 1, $frames->length, 'the preview iframe rendered' );
 		$this->assertTrue( $frames->item( 0 )->hasAttribute( 'inert' ), 'the preview iframe is inert, so its demo controls are not tab stops' );
 
-		$after = wp_scripts()->get_data( 'outpost-appearance-preview', 'after' );
-		$this->assertIsArray( $after, 'the Appearance inline scripts were attached' );
-		$script = implode( "\n", $after );
-		$this->assertStringContainsString( "addEventListener('beforeunload'", $script, 'a beforeunload guard is attached' );
-		$this->assertStringContainsString( "addEventListener('submit'", $script, 'submitting the form clears the guard' );
-		$this->assertStringContainsString( 'preview_mode', $script, 'switching the preview mode does not count as an edit' );
+		$this->assertTrue( wp_script_is( 'outpost-appearance-unsaved-guard', 'enqueued' ), 'the unsaved-changes guard is enqueued' );
+		$guard = wp_scripts()->registered['outpost-appearance-unsaved-guard'] ?? null;
+		$this->assertNotNull( $guard );
+		$this->assertStringEndsWith( 'assets/js/appearance-unsaved-guard.js', (string) $guard->src, 'the guard loads the file the unit test runs' );
+		$this->assertMatchesRegularExpression( '/-[0-9a-f]{8}$/', (string) $guard->ver, 'the version changes with the file' );
 	}
 
 	public function test_home_screen_composer_link_is_not_inside_code(): void {

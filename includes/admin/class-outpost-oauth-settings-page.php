@@ -103,15 +103,21 @@ final class Outpost_OAuth_Settings_Page {
 				// The provider is already in the row's first cell, so the
 				// button shows only the verb and names the provider for
 				// screen readers. That keeps the row narrow at 320px.
-				echo '<button type="submit" class="button">'
-					. esc_html__( 'Disconnect', 'outpost-mobile-publishing' )
-					. ' <span class="screen-reader-text">' . esc_html( $provider->label() ) . '</span>'
-					. '</button>';
+				$label = self::verb_with_hidden_provider(
+					/* translators: %s: provider label, read only by screen readers. */
+					__( 'Disconnect %s', 'outpost-mobile-publishing' ),
+					$provider->label()
+				);
+				echo '<button type="submit" class="button">' . $label . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped and filtered through wp_kses() in the helper.
 				echo '</form>';
 			} else {
 				echo '<a class="button button-primary" href="' . esc_url( $start_url ) . '">';
-				echo esc_html__( 'Connect', 'outpost-mobile-publishing' );
-				echo ' <span class="screen-reader-text">' . esc_html( $provider->label() ) . '</span>';
+				$label = self::verb_with_hidden_provider(
+					/* translators: %s: provider label, read only by screen readers. */
+					__( 'Connect %s', 'outpost-mobile-publishing' ),
+					$provider->label()
+				);
+				echo $label; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped and filtered through wp_kses() in the helper.
 				echo '</a>';
 			}
 			echo '</td></tr>';
@@ -119,6 +125,24 @@ final class Outpost_OAuth_Settings_Page {
 		echo '</tbody></table>';
 		echo '</div>';
 		echo '</div>';
+	}
+
+	/**
+	 * A translated "Connect %s"-style label whose %s, the provider, is read
+	 * only by screen readers: the provider already heads the table row.
+	 *
+	 * @param string $format   Translated format with one %s.
+	 * @param string $provider Provider label.
+	 * @return string Safe HTML.
+	 */
+	private static function verb_with_hidden_provider( string $format, string $provider ): string {
+		return wp_kses(
+			sprintf(
+				esc_html( $format ),
+				'<span class="screen-reader-text">' . esc_html( $provider ) . '</span>'
+			),
+			array( 'span' => array( 'class' => true ) )
+		);
 	}
 
 	/**

@@ -107,6 +107,11 @@ jobs:
       - name: Vitest unit suite
         run: npm test
 
+      - name: Jest unit suite (block editor src/ and the Appearance guard)
+        # src/ tests ran only by hand before: the sidebar slot fallback for
+        # WordPress 6.5 and the unsaved-changes guard are covered here.
+        run: npm run test:wp:unit
+
       - name: ESLint (composer PWA + block editor bundle)
         # Covers src/ as well as pwa/src/. src/ went unlinted for a long
         # stretch: the flat config had no block matching it, so every JSX

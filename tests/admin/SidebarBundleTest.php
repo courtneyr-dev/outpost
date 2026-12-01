@@ -29,11 +29,15 @@ final class SidebarBundleTest extends TestCase {
 		$this->assertNotContains( 'wp-edit-post', $asset['dependencies'], 'the bundle no longer loads the deprecated wp-edit-post exports' );
 	}
 
-	public function test_source_imports_the_sidebar_slots_from_the_editor_package(): void {
-		$source = (string) file_get_contents( self::ROOT . '/src/sidebar/outpost-sidebar.js' );
-		$this->assertNotSame( '', $source, 'the sidebar source exists' );
-		$this->assertFalse( str_contains( $source, '@wordpress/edit-post' ), 'the source no longer imports @wordpress/edit-post' );
-		$this->assertMatchesRegularExpression( "/import\s*\{[^}]*PluginSidebar[^}]*\}\s*from\s*'@wordpress\/editor'/", $source );
+	public function test_source_prefers_the_editor_package_and_falls_back_to_edit_post(): void {
+		$slots = (string) file_get_contents( self::ROOT . '/src/sidebar/slots.js' );
+		$this->assertNotSame( '', $slots, 'the slot resolver exists' );
+		$this->assertMatchesRegularExpression( "/import \\* as editor from '@wordpress\\/editor'/", $slots );
+		$this->assertStringContainsString( 'wp?.editPost', $slots, 'WordPress 6.5 falls back to wp.editPost' );
+
+		$sidebar = (string) file_get_contents( self::ROOT . '/src/sidebar/outpost-sidebar.js' );
+		$this->assertStringContainsString( 'resolveSidebarSlots()', $sidebar );
+		$this->assertFalse( str_contains( $sidebar, "from '@wordpress/edit-post'" ), 'no static edit-post import, which would load it on 6.6+' );
 	}
 
 	public function test_placeholder_copy_is_gone_from_the_shipped_bundle(): void {

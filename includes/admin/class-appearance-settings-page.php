@@ -899,6 +899,16 @@ final class Outpost_Appearance_Settings_Page {
 		}
 		wp_enqueue_script( 'outpost-appearance-preview' );
 		wp_add_inline_script( 'outpost-appearance-preview', self::preview_script() );
+		// OUT-05: warn before leaving with unsaved edits. A file, not inline,
+		// so the Node unit test runs exactly what ships.
+		$guard = 'assets/js/appearance-unsaved-guard.js';
+		wp_enqueue_script(
+			'outpost-appearance-unsaved-guard',
+			OUTPOST_PLUGIN_URL . $guard,
+			array(),
+			OUTPOST_VERSION . '-' . substr( (string) md5_file( OUTPOST_PLUGIN_DIR . $guard ), 0, 8 ),
+			true
+		);
 		if ( '' !== ( self::$failed_save['field'] ?? '' ) ) {
 			// outpost-appearance-focus-error: land keyboard and screen
 			// reader users on the field the save rejected.
@@ -994,24 +1004,6 @@ final class Outpost_Appearance_Settings_Page {
 
 			form.addEventListener('input', refreshIframe);
 			form.addEventListener('change', refreshIframe);
-
-			// OUT-05: warn before leaving with unsaved edits. Switching
-			// the preview between day and night isn't an edit.
-			var dirty = false;
-			function markDirty(event) {
-				if (event.target && event.target.name === 'preview_mode') return;
-				dirty = true;
-			}
-			form.addEventListener('input', markDirty);
-			form.addEventListener('change', markDirty);
-			form.addEventListener('submit', function () {
-				dirty = false;
-			});
-			window.addEventListener('beforeunload', function (event) {
-				if (!dirty) return;
-				event.preventDefault();
-				event.returnValue = '';
-			});
 		})();
 JS;
 	}
