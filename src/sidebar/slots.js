@@ -30,7 +30,7 @@ export function resolveSidebarSlots(
 		};
 	}
 	return {
-		PluginSidebar: editorPackage?.PluginSidebar,
-		PluginSidebarMoreMenuItem: editorPackage?.PluginSidebarMoreMenuItem,
+		PluginSidebar: editPostPackage?.PluginSidebar,
+		PluginSidebarMoreMenuItem: editPostPackage?.PluginSidebarMoreMenuItem,
 	};
 }
