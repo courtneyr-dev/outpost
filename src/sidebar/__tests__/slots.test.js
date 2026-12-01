@@ -54,4 +54,9 @@ describe( 'resolveSidebarSlots', () => {
 			delete globalThis.wp;
 		}
 	} );
+	it( 'returns no slots when neither package has them (Site Editor on 6.5)', () => {
+		const slots = resolveSidebarSlots( {}, undefined );
+		expect( slots.PluginSidebar ).toBeNull();
+		expect( slots.PluginSidebarMoreMenuItem ).toBeNull();
+	} );
 } );

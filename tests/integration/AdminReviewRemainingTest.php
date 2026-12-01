@@ -157,4 +157,68 @@ final class AdminReviewRemainingTest extends TestCase {
 		$xp = $this->xpath( $this->capture( array( 'Outpost_Settings_Page', 'render' ) ) );
 		$this->assertSame( 2, $xp->query( '//*[contains(@class,"nav-tab-wrapper")]//a[contains(@class,"nav-tab")]' )->length, 'both tabs show in the strip' );
 	}
+
+	public function test_appearance_form_is_the_one_the_guard_reads_and_is_unmarked_on_a_clean_load(): void {
+		$xp    = $this->xpath( $this->capture( array( 'Outpost_Appearance_Settings_Page', 'render' ) ) );
+		$forms = $xp->query( '//form[contains(concat(" ", normalize-space(@class), " "), " outpost-appearance-form ")]' );
+		$this->assertSame( 1, $forms->length, 'the real Appearance form carries the class the guard selects' );
+		$this->assertFalse( $forms->item( 0 )->hasAttribute( 'data-outpost-unsaved' ), 'a clean load starts unguarded' );
+	}
+
+	public function test_a_rejected_save_marks_the_form_unsaved(): void {
+		$token        = 'abcdef012345';
+		$saved_get    = $_GET;
+		$_GET         = array(
+			'page'                                         => 'outpost-appearance',
+			'notice'                                       => 'error',
+			\Outpost_Appearance_Settings_Page::SAVE_TOKEN_ARG => $token,
+		);
+		set_transient(
+			'outpost_appearance_notice_' . $this->admin_id . '_' . $token,
+			array(
+				'message' => 'Invalid color value for Background: banana',
+				'field'   => 'outpost-color-day-bg',
+				'values'  => array(),
+			),
+			60
+		);
+		try {
+			$html = $this->capture( array( 'Outpost_Appearance_Settings_Page', 'render' ) );
+		} finally {
+			$_GET = $saved_get;
+		}
+		$this->assertStringContainsString( 'banana', $html, 'the rejected save rendered its message' );
+		$xp = $this->xpath( $html );
+		$forms = $xp->query( '//form[contains(@class,"outpost-appearance-form")]' );
+		$this->assertSame( 1, $forms->length );
+		$this->assertSame( '1', $forms->item( 0 )->getAttribute( 'data-outpost-unsaved' ), 'the form says it shows unsaved values' );
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: bool}>
+	 */
+	public static function editor_screens(): array {
+		return array(
+			'post editor'      => array( 'post', true ),
+			'site editor'      => array( 'site-editor', false ),
+			'widgets'          => array( 'widgets', false ),
+		);
+	}
+
+	/**
+	 * @dataProvider editor_screens
+	 */
+	public function test_sidebar_bundle_loads_only_in_the_post_editor( string $screen, bool $enqueued ): void {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+		require_once ABSPATH . 'wp-admin/includes/screen.php';
+		wp_dequeue_script( 'outpost-sidebar' );
+		set_current_screen( $screen );
+		try {
+			\Outpost_Sidebar_Assets::enqueue();
+			$this->assertSame( $enqueued, wp_script_is( 'outpost-sidebar', 'enqueued' ), $screen );
+		} finally {
+			wp_dequeue_script( 'outpost-sidebar' );
+			set_current_screen( 'front' );
+		}
+	}
 }

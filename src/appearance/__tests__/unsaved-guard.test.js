@@ -13,16 +13,17 @@ const SOURCE = readFileSync(
 	'utf8'
 );
 
-const FORM = `
-	<form class="outpost-appearance-form" action="#">
+const form = ( attrs = '' ) => `
+	<form class="outpost-appearance-form" action="#"${ attrs }>
 		<input type="text" name="colors_day[bg]" value="#ffffff">
 		<label><input type="radio" name="preview_mode" value="day" checked> Day</label>
 		<label><input type="radio" name="preview_mode" value="night"> Night</label>
 		<button type="submit">Save</button>
 	</form>`;
+const FORM = form();
 
-function load() {
-	document.body.innerHTML = FORM;
+function load( markup = FORM ) {
+	document.body.innerHTML = markup;
 	const win = new EventTarget();
 	// Runs the shipped file against this case's window.
 	new Function( 'window', 'document', SOURCE )( win, document );
@@ -94,5 +95,11 @@ describe( 'Appearance unsaved-changes guard', () => {
 		page.submit();
 		page.edit();
 		expect( page.leaveBlocked() ).toBe( true );
+	} );
+	it( 'a page loaded after a rejected save starts guarded', () => {
+		const page = load( form( ' data-outpost-unsaved="1"' ) );
+		expect( page.leaveBlocked() ).toBe( true );
+		page.submit();
+		expect( page.leaveBlocked() ).toBe( false );
 	} );
 } );
