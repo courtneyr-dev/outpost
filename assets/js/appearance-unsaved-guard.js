@@ -23,7 +23,7 @@
 		dirty = false;
 	} );
 	window.addEventListener( 'beforeunload', function ( event ) {
-		if ( ! dirty ) {
+		if ( dirty ) {
 			return;
 		}
 		event.preventDefault();
