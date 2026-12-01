@@ -1,17 +1,14 @@
 /**
  * Outpost PluginSidebar component (G3.5c).
  *
- * Single PluginSidebar that future Outpost panels hang off of. The
- * placeholder card proves the build pipeline works end-to-end. Real UI
- * components (POSSE destination selector, fetch-recent picker, etc.)
- * land in follow-up PRs as additional `<PanelBody>` sections inside
- * this sidebar.
+ * Single PluginSidebar that Outpost panels hang off of, as `<PanelBody>`
+ * sections. The slot components come from @wordpress/editor; the
+ * edit-post package exports are deprecated since WordPress 6.6.
  *
  * @file
  */
 
-import { PluginSidebar, PluginSidebarMoreMenuItem } from '@wordpress/edit-post';
-import { Card, CardBody, PanelBody } from '@wordpress/components';
+import { PluginSidebar, PluginSidebarMoreMenuItem } from '@wordpress/editor';
 import { __ } from '@wordpress/i18n';
 
 import './outpost-sidebar.scss';
@@ -34,16 +31,6 @@ export function OutpostSidebar() {
 				title={ __( 'Outpost', 'outpost-mobile-publishing' ) }
 				icon={ fingerpost }
 			>
-				<PanelBody initialOpen>
-					<Card>
-						<CardBody>
-							{ __(
-								'Outpost sidebar is loaded. Components will appear here as features ship.',
-								'outpost-mobile-publishing'
-							) }
-						</CardBody>
-					</Card>
-				</PanelBody>
 				<FetchRecentPanel />
 			</PluginSidebar>
 		</>

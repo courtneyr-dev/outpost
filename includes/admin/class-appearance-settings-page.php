@@ -150,7 +150,9 @@ final class Outpost_Appearance_Settings_Page {
 					</label>
 				</div>
 
+				<?php // OUT-05: inert keeps the 9 demo controls inside the preview out of the tab order. ?>
 				<iframe
+					inert
 					class="outpost-appearance-preview"
 					title="<?php esc_attr_e( 'Outpost composer preview', 'outpost-mobile-publishing' ); ?>"
 					sandbox="allow-same-origin"
@@ -992,6 +994,24 @@ final class Outpost_Appearance_Settings_Page {
 
 			form.addEventListener('input', refreshIframe);
 			form.addEventListener('change', refreshIframe);
+
+			// OUT-05: warn before leaving with unsaved edits. Switching
+			// the preview between day and night isn't an edit.
+			var dirty = false;
+			function markDirty(event) {
+				if (event.target && event.target.name === 'preview_mode') return;
+				dirty = true;
+			}
+			form.addEventListener('input', markDirty);
+			form.addEventListener('change', markDirty);
+			form.addEventListener('submit', function () {
+				dirty = false;
+			});
+			window.addEventListener('beforeunload', function (event) {
+				if (!dirty) return;
+				event.preventDefault();
+				event.returnValue = '';
+			});
 		})();
 JS;
 	}

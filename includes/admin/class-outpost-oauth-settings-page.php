@@ -65,6 +65,9 @@ final class Outpost_OAuth_Settings_Page {
 		}
 
 		$user_id = (int) get_current_user_id();
+		// OUT-03: at 320px the table can't fit, so it scrolls inside this
+		// container instead of the page (1.4.10 exempts data tables).
+		echo '<div class="outpost-oauth-table" style="overflow-x:auto">';
 		echo '<table class="widefat striped" style="max-width:48rem">';
 		echo '<thead><tr>';
 		echo '<th>' . esc_html__( 'Provider', 'outpost-mobile-publishing' ) . '</th>';
@@ -97,30 +100,24 @@ final class Outpost_OAuth_Settings_Page {
 				echo '<input type="hidden" name="action" value="outpost_oauth_disconnect">';
 				echo '<input type="hidden" name="provider" value="' . esc_attr( $id ) . '">';
 				wp_nonce_field( 'outpost_oauth_disconnect', '_outpost_disconnect_nonce' );
+				// The provider is already in the row's first cell, so the
+				// button shows only the verb and names the provider for
+				// screen readers. That keeps the row narrow at 320px.
 				echo '<button type="submit" class="button">'
-					. esc_html(
-						sprintf(
-							/* translators: %s: provider label */
-							__( 'Disconnect %s', 'outpost-mobile-publishing' ),
-							$provider->label()
-						)
-					)
+					. esc_html__( 'Disconnect', 'outpost-mobile-publishing' )
+					. ' <span class="screen-reader-text">' . esc_html( $provider->label() ) . '</span>'
 					. '</button>';
 				echo '</form>';
 			} else {
 				echo '<a class="button button-primary" href="' . esc_url( $start_url ) . '">';
-				echo esc_html(
-					sprintf(
-						/* translators: %s: provider label */
-						__( 'Connect %s', 'outpost-mobile-publishing' ),
-						$provider->label()
-					)
-				);
+				echo esc_html__( 'Connect', 'outpost-mobile-publishing' );
+				echo ' <span class="screen-reader-text">' . esc_html( $provider->label() ) . '</span>';
 				echo '</a>';
 			}
 			echo '</td></tr>';
 		}
 		echo '</tbody></table>';
+		echo '</div>';
 		echo '</div>';
 	}
 
