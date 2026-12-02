@@ -131,6 +131,16 @@ final class Outpost_Settings_Page {
 	 * @param string                            $active_tab Active tab id.
 	 */
 	private static function render_tab_nav( array $tabs, string $active_tab ): void {
+		$visible = array_filter(
+			$tabs,
+			static function ( $config ): bool {
+				return current_user_can( isset( $config['capability'] ) ? (string) $config['capability'] : 'manage_options' );
+			}
+		);
+		// OUT-07: a strip with one tab is a control that goes nowhere.
+		if ( count( $visible ) < 2 ) {
+			return;
+		}
 		echo '<nav class="nav-tab-wrapper" aria-label="' . esc_attr__( 'Outpost settings tabs', 'outpost-mobile-publishing' ) . '">';
 		foreach ( $tabs as $tab_id => $config ) {
 			$capability = isset( $config['capability'] ) ? (string) $config['capability'] : 'manage_options';

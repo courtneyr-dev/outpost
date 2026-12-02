@@ -665,14 +665,19 @@ describe('share inbox storage failures (T10-S3-05 v1.2)', () => {
 		await photo_share_waiting();
 		inbox_env = failing_env(mode);
 		mount();
-		await wait(30);
+		// Wait for the shared photo read to settle, not a fixed delay: on a
+		// slow runner a click during the read gets "Still reading".
+		await vi.waitFor(() => expect(region()?.textContent).toContain('a.jpg'), { timeout: 5000 });
 		click('Discard shared content');
-		await wait(40);
+		await vi.waitFor(
+			() =>
+				expect(region()?.querySelector('[role="status"]')?.textContent).toBe(
+					"Your choice wasn't applied because this device couldn't update its saved shares. Nothing changed; try again.",
+				),
+			{ timeout: 5000 },
+		);
 
 		expect(region()).not.toBeNull();
-		expect(region()?.querySelector('[role="status"]')?.textContent).toBe(
-			"Your choice wasn't applied because this device couldn't update its saved shares. Nothing changed; try again.",
-		);
 		expect(region()?.textContent).not.toMatch(/discarded/i);
 		expect(sessionStorage.getItem('outpost.share_review')).not.toBeNull();
 		expect((await read_share_inbox({ indexedDB: globalThis.indexedDB })).pending?.title).toBe('A');

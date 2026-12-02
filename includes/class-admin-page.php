@@ -247,7 +247,7 @@ final class Outpost_Admin_Page {
 				printf(
 					/* translators: %s: composer URL */
 					esc_html__( 'Composer lives at %s. Sign in there with IndieAuth, then start posting.', 'outpost-mobile-publishing' ),
-					'<code><a href="' . esc_url( $composer_url ) . '">' . esc_html( $composer_url ) . '</a></code>'
+					'<a href="' . esc_url( $composer_url ) . '">' . esc_html( $composer_url ) . '</a>'
 				);
 				?>
 			</p>

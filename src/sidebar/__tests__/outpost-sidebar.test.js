@@ -1,20 +1,18 @@
 /**
  * Outpost sidebar smoke test (G3.5c).
  *
- * Proves the build wiring works — render the component, assert the
- * placeholder text is in the document. Real component behavior tests
- * land alongside real components.
+ * Proves the build wiring works: the sidebar renders its panels inside
+ * the editor's PluginSidebar slot.
  */
 
 import { render } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { OutpostSidebar } from '../outpost-sidebar';
 
-// `@wordpress/edit-post` exports PluginSidebar as a registered slot. In a
-// test renderer with no slot infrastructure mounted, the slot renders nothing —
-// fine for our smoke test. We mock the slot to render its children directly so
-// the placeholder text reaches the DOM and we can assert on it.
-jest.mock( '@wordpress/edit-post', () => ( {
+// `@wordpress/editor` exports PluginSidebar as a registered slot. In a
+// test renderer with no slot infrastructure mounted, the slot renders nothing,
+// so the mock renders its children directly.
+jest.mock( '@wordpress/editor', () => ( {
 	PluginSidebar: ( { children } ) => <div data-testid="plugin-sidebar">{ children }</div>,
 	PluginSidebarMoreMenuItem: ( { children } ) => (
 		<div data-testid="plugin-sidebar-more-menu-item">{ children }</div>
@@ -29,9 +27,10 @@ jest.mock( '../fetch-recent/fetch-recent-panel.js', () => ( {
 } ) );
 
 describe( 'OutpostSidebar', () => {
-	it( 'renders the placeholder text', () => {
-		const { getByText } = render( <OutpostSidebar /> );
-		expect( getByText( /Outpost sidebar is loaded/i ) ).toBeInTheDocument();
+	it( 'renders the fetch-recent panel inside the sidebar', () => {
+		const { getByTestId, queryByText } = render( <OutpostSidebar /> );
+		expect( getByTestId( 'plugin-sidebar' ) ).toContainElement( getByTestId( 'fetch-recent-panel' ) );
+		expect( queryByText( /Outpost sidebar is loaded/i ) ).toBeNull();
 	} );
 
 	it( 'registers the More-menu entry labelled Outpost', () => {

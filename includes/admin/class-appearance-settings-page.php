@@ -95,7 +95,7 @@ final class Outpost_Appearance_Settings_Page {
 
 			<p><?php esc_html_e( 'Choose how the Outpost composer looks for you. Style source picks where colors and fonts come from: the built-in Outpost Default design, or your active theme. Appearance picks Light, Dark, or System. Both are per-user, and the composer\'s Preferences (the gear button, or About › Preferences) change the same values. You can also override individual tokens below.', 'outpost-mobile-publishing' ); ?></p>
 
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="outpost-appearance-form">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="outpost-appearance-form"<?php echo null !== self::$failed_save ? ' data-outpost-unsaved="1"' : ''; ?>>
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::SAVE_ACTION ); ?>">
 				<?php wp_nonce_field( self::NONCE_ACTION, self::NONCE_NAME ); ?>
 
@@ -150,7 +150,9 @@ final class Outpost_Appearance_Settings_Page {
 					</label>
 				</div>
 
+				<?php // OUT-05: inert keeps the 9 demo controls inside the preview out of the tab order. ?>
 				<iframe
+					inert
 					class="outpost-appearance-preview"
 					title="<?php esc_attr_e( 'Outpost composer preview', 'outpost-mobile-publishing' ); ?>"
 					sandbox="allow-same-origin"
@@ -897,6 +899,16 @@ final class Outpost_Appearance_Settings_Page {
 		}
 		wp_enqueue_script( 'outpost-appearance-preview' );
 		wp_add_inline_script( 'outpost-appearance-preview', self::preview_script() );
+		// OUT-05: warn before leaving with unsaved edits. A file, not inline,
+		// so the Node unit test runs exactly what ships.
+		$guard = 'assets/js/appearance-unsaved-guard.js';
+		wp_enqueue_script(
+			'outpost-appearance-unsaved-guard',
+			OUTPOST_PLUGIN_URL . $guard,
+			array(),
+			OUTPOST_VERSION . '-' . substr( (string) md5_file( OUTPOST_PLUGIN_DIR . $guard ), 0, 8 ),
+			true
+		);
 		if ( '' !== ( self::$failed_save['field'] ?? '' ) ) {
 			// outpost-appearance-focus-error: land keyboard and screen
 			// reader users on the field the save rejected.
