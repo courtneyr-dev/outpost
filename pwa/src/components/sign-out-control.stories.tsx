@@ -14,7 +14,15 @@ const meta = {
 	args: { owner: ME, clearSignIn: noopAsync, finishSignOut: fn() },
 	render: (args, { loaded }) => {
 		const queueEnv = loaded['queueEnv'] as OfflineQueueEnvironment | undefined;
-		return <SignOutControl {...args} {...(queueEnv ? { queueEnv } : {})} />;
+		return (
+			<>
+				<SignOutControl {...args} {...(queueEnv ? { queueEnv } : {})} />
+				<p class="outpost-help" id="outpost-about-signout-help">
+					Signing out removes this sign-in, your unsent drafts, and the preferences copy from this device. If you
+					have queued posts, you choose whether to keep them on this device or remove them.
+				</p>
+			</>
+		);
 	},
 } satisfies Meta<typeof SignOutControl>;
 
