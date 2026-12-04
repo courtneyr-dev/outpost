@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite';
-import { fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { SignOutControl } from './sign-out-control';
 import type { OfflineQueueEnvironment } from '../lib/offline-queue';
 import { ME, noopAsync, seededQueue, source } from '../../../.storybook/fixtures';
@@ -23,6 +23,12 @@ type Story = StoryObj<typeof meta>;
 
 export const Idle: Story = {
 	loaders: [async () => ({ queueEnv: await seededQueue([]) })],
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('button', { name: 'Sign out of this device' })).toHaveAccessibleDescription(
+			/Signing out removes this sign-in, your unsent drafts, and the preferences copy from this device/,
+		);
+	},
 };
 
 export const ChooseWithQueuedPosts: Story = {
