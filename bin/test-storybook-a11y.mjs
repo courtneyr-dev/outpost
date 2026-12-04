@@ -221,6 +221,36 @@ async function auditManager( browser, url ) {
 	return fresh.length;
 }
 
+async function auditSignOutDocs( browser, url ) {
+	const page = await browser.newPage( { viewport: VIEWPORTS.desktop } );
+	const docs = 'components-signoutcontrol--docs';
+	try {
+		await page.route( '**/*', ( route ) => route.request().url().startsWith( url ) ? route.continue() : route.abort() );
+		await page.goto( `${ url }iframe.html?id=${ docs }&viewMode=docs` );
+		const previews = await page.waitForFunction( () => {
+			const documents = [ document, ...Array.from( document.querySelectorAll( 'iframe' ), ( frame ) => frame.contentDocument ) ];
+			const selector = 'button[aria-describedby="outpost-about-signout-help"]';
+			const counts = documents.filter( Boolean ).map( ( doc ) => ( {
+				buttons: doc.querySelectorAll( selector ).length,
+				targets: doc.querySelectorAll( '[id="outpost-about-signout-help"]' ).length,
+			} ) ).filter( ( counts ) => counts.buttons > 0 );
+			return counts.reduce( ( total, counts ) => total + counts.buttons, 0 ) >= 2 && counts;
+		}, null, { timeout: 20000 } );
+		const counts = await previews.jsonValue();
+		if ( counts.every( ( { buttons, targets } ) => buttons === 1 && targets === 1 ) ) {
+			console.log( `pass  desktop       ${ docs } (${ counts.length } separate description targets)` );
+			return 0;
+		}
+		console.log( `FAIL  desktop       ${ docs } (buttons and targets per document: ${ JSON.stringify( counts ) })` );
+		return 1;
+	} catch ( error ) {
+		console.log( `FAIL  desktop       ${ docs } (${ error.message })` );
+		return 1;
+	} finally {
+		await page.close();
+	}
+}
+
 if ( ! existsSync( join( ROOT, 'index.json' ) ) ) {
 	console.error( `${ join( ROOT, 'index.json' ) } is missing. Run \`npm run build-storybook\` first.` );
 	process.exit( 1 );
@@ -263,6 +293,7 @@ async function worker() {
 try {
 	await Promise.all( Array.from( { length: CONCURRENCY }, worker ) );
 	failures += await auditManager( browser, url );
+	failures += await auditSignOutDocs( browser, url );
 } finally {
 	await browser.close();
 	server.close();
