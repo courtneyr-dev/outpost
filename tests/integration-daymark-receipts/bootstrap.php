@@ -4,7 +4,7 @@
  *
  * Runs inside wp-env's tests-cli container. Loads Daymark 0.23.0 from the
  * checkout named by OUTPOST_TESTS_DAYMARK_FILE (CI checks it out at
- * jeffpaul/daymark@2391a762 into ./daymark), then Outpost, in WordPress's
+ * jeffpaul/daymark@2391a762 into .cache/daymark), then Outpost, in WordPress's
  * alphabetical plugin order. A missing checkout or test library stops the
  * run instead of skipping it.
  *
@@ -16,7 +16,7 @@ declare(strict_types=1);
 $outpost_root    = dirname( __DIR__, 2 );
 $outpost_daymark = getenv( 'OUTPOST_TESTS_DAYMARK_FILE' );
 if ( false === $outpost_daymark || '' === $outpost_daymark ) {
-	$outpost_daymark = $outpost_root . '/daymark/daymark.php';
+	$outpost_daymark = $outpost_root . '/.cache/daymark/daymark.php';
 }
 if ( ! is_file( $outpost_daymark ) ) {
 	fwrite( STDERR, "Daymark not found at {$outpost_daymark}. Set OUTPOST_TESTS_DAYMARK_FILE to a Daymark 0.23.0 checkout's daymark.php.\n" );

@@ -43,7 +43,7 @@ phpcs.xml.dist
 phpstan.neon.dist
 phpstan-bootstrap.php
 phpunit.xml.dist
-phpunit-daymark.xml.dist
+phpunit-daymark-receipts.xml.dist
 composer.json
 composer.lock
 package.json

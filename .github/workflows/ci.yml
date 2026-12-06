@@ -252,7 +252,7 @@ jobs:
         with:
           repository: jeffpaul/daymark
           ref: 2391a7629bee47dba82aab73b530e0ec03e444a0
-          path: daymark
+          path: .cache/daymark
 
       - name: Set up Node 24
         uses: actions/setup-node@v7
@@ -277,14 +277,14 @@ jobs:
       - name: Run the Daymark receipt suite
         run: >-
           npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost --
-          vendor/bin/phpunit -c phpunit-daymark.xml.dist --log-junit junit-daymark.xml
+          vendor/bin/phpunit -c phpunit-daymark-receipts.xml.dist --log-junit junit-daymark-receipts.xml
 
       - name: Require the suite to have run its tests
         # PHPUnit 9 exits 0 when it collects no tests.
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
-          suite = ET.parse('junit-daymark.xml').getroot().find('testsuite')
+          suite = ET.parse('junit-daymark-receipts.xml').getroot().find('testsuite')
           tests = int(suite.get('tests', 0))
           bad = sum(int(suite.get(k, 0)) for k in ('failures', 'errors', 'skipped'))
           print(f'{tests} tests, {bad} failed, errored or skipped')
