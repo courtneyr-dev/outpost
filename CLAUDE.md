@@ -10,6 +10,7 @@
 - **Min WP:** 6.5 | **Tested up to:** 6.9 | **Min PHP:** 8.2
 - **Repo:** https://github.com/courtneyr-dev/outpost
 - **Tagline:** *Post from your outpost. Reach your people everywhere.*
+- **Project wiki:** Courtney's agent-maintained wiki for this repo lives in her Obsidian vault at `~/no-icloud/2nd Brain/1. Projects/llm-wiki-outpost/`, outside the repo. Its monthly `wiki-cycle` run reads merged PRs.
 
 ## What It Does
 
@@ -33,7 +34,7 @@ If anything else in this file contradicts this rule, the rule wins.
 - Capability detection for companion plugins.
 - CSS custom property *names* and structural defaults.
 
-### Theme always owns
+### The selected style source always owns
 
 - Every color value.
 - Every font choice.
@@ -199,7 +200,7 @@ Outpost is GPLv2-or-later, free, fully functional. Per [WordPress.org Plugin Gui
 - Per-post or per-action quotas
 - Adapter logic that disables Outpost features when a free companion is present but a paid one isn't
 
-Informational comparison tables and feature-detection patterns are fine. The Hard Contract above (plugin owns layout, theme owns paint) takes precedence — Outpost's UI must not become an upsell surface for any third-party plugin or service either.
+Informational comparison tables and feature-detection patterns are fine. The Hard Contract above (plugin owns layout, the selected style source owns paint) takes precedence — Outpost's UI must not become an upsell surface for any third-party plugin or service either.
 
 ## Security Hot Spots
 
