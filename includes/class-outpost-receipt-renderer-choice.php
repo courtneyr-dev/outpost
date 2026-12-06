@@ -110,12 +110,14 @@ final class Outpost_Receipt_Renderer_Choice {
 	 */
 	public static function sync_daymark_line( $content ) {
 		if ( self::OUTPOST === self::mode() ) {
-			if ( null === self::$taken ) {
-				$found = self::daymark_callback();
-				if ( null !== $found && $found[1] > self::YIELD_PRIORITY ) {
-					remove_filter( 'the_content', $found[0], $found[1] );
-					self::$taken = $found;
-				}
+			// Look every time: something may have put Daymark's line back.
+			$found = self::daymark_callback();
+			if ( null !== $found && $found[1] > self::YIELD_PRIORITY ) {
+				remove_filter( 'the_content', $found[0], $found[1] );
+				self::$taken = $found;
+			} elseif ( null !== $found ) {
+				// Hooked where this pass can't take it: Daymark prints.
+				self::$taken = null;
 			}
 		} elseif ( null !== self::$taken ) {
 			add_filter( 'the_content', self::$taken[0], self::$taken[1] );
