@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Daymark receipt suite (TASK-OUTPOST-RECEIPTS): real Daymark 0.23.0 and
+	Outpost in wp-env's tests-cli. CI: the "Daymark receipts" job.
+-->
+<phpunit
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/9.6/phpunit.xsd"
+	bootstrap="tests/integration-daymark-receipts/bootstrap.php"
+	colors="true"
+	failOnRisky="true"
+	failOnWarning="true"
+	failOnIncomplete="true"
+	failOnSkipped="true"
+	beStrictAboutTestsThatDoNotTestAnything="true"
+	convertErrorsToExceptions="true"
+	convertNoticesToExceptions="true"
+	convertWarningsToExceptions="true"
+>
+	<testsuites>
+		<testsuite name="integration-daymark-receipts">
+			<directory suffix="Test.php">tests/integration-daymark-receipts</directory>
+		</testsuite>
+	</testsuites>
+</phpunit>
