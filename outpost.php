@@ -230,7 +230,6 @@ require_once OUTPOST_PLUGIN_DIR . 'includes/class-manual-share-controller.php';
 // Phase F12 phase-2 capture surfaces.
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-syndication-capture-controller.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-syndication-links-renderer.php';
-require_once OUTPOST_PLUGIN_DIR . 'includes/class-outpost-receipt-renderer-choice.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-pending-syndication-notice.php';
 // Phase F13 audit-log surfacing.
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-syndication-admin-column.php';
@@ -302,8 +301,6 @@ add_action(
 		// Phase F12 phase-2 capture flow + syndication-link rendering.
 		Outpost_Syndication_Capture_Controller::register();
 		Outpost_Syndication_Links_Renderer::register();
-		// Who prints syndication links when Daymark is active too.
-		Outpost_Receipt_Renderer_Choice::register();
 		Outpost_Pending_Syndication_Notice::register();
 		// Phase F13 audit-log surfacing — status controller + admin column.
 		Outpost_Manual_Share_Status_Controller::register();

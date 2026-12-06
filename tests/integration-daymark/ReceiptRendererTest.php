@@ -119,7 +119,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $out['daymark_lines'], 'Daymark\'s line is off.' );
 		$this->assertSame( 1, $out['outpost_lists'] );
-		$this->assertSame( $this->once(), $out['keys'] );
+		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame(
 			array(
 				'https://www.instagram.com/p/abc'          => 'outpost',
@@ -137,7 +137,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $out['daymark_lines'] );
 		$this->assertSame( 0, $out['outpost_lists'], 'Daymark prints every Outpost link, so Outpost prints none.' );
-		$this->assertSame( $this->once(), $out['keys'] );
+		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertContains( 'https://www.instagram.com/p/abc', array_column( $out['daymark'], 'href' ) );
 
 		$outpost_copies = array_values(
@@ -212,7 +212,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $out['daymark_lines'], 'Daymark prints its line on Marks only.' );
 		$this->assertSame( 1, $out['outpost_lists'] );
-		$this->assertSame( $this->once(), $out['keys'] );
+		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
 	}
 
@@ -238,7 +238,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $out['daymark_lines'], 'Daymark prints nothing on an archive.' );
 		$this->assertSame( 1, $out['outpost_lists'] );
-		$this->assertSame( $this->once(), $out['keys'] );
+		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
 	}
 
@@ -252,7 +252,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 			if ( 'separate' === $choice ) {
 				$this->assertSame( array( self::INSTAGRAM, self::TOOT, self::TWEET ), array_keys( $out['keys'] ), "After switching to {$choice}" );
 			} else {
-				$this->assertSame( $this->once(), $out['keys'], "After switching to {$choice}" );
+				$this->assertSame( $this->each_once(), $out['keys'], "After switching to {$choice}" );
 			}
 		}
 
@@ -271,13 +271,13 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		}
 		$this->assertNotNull( $daymark, "Daymark's line is hooked at 20." );
 
-		$this->assertSame( $this->once(), $this->render_single( $post_id )['keys'] );
+		$this->assertSame( $this->each_once(), $this->render_single( $post_id )['keys'] );
 		// Another plugin, or a later bootstrap step, hooks the line again.
 		add_filter( 'the_content', $daymark, 20 );
 		$again = $this->render_single( $post_id );
 
 		$this->assertSame( 0, $again['daymark_lines'] );
-		$this->assertSame( $this->once(), $again['keys'] );
+		$this->assertSame( $this->each_once(), $again['keys'] );
 	}
 
 	/**
@@ -294,7 +294,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $out['daymark_lines'], 'Daymark hands its copies to Syndication Links instead.' );
 		$this->assertSame( 1, $out['outpost_lists'] );
-		$this->assertSame( $this->once(), $out['keys'] );
+		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
 	}
 
@@ -312,7 +312,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 	/**
 	 * @return array<string, int>
 	 */
-	private function once(): array {
+	private function each_once(): array {
 		return array(
 			self::INSTAGRAM => 1,
 			self::TOOT      => 1,
