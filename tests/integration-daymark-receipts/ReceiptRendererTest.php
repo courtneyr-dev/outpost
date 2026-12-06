@@ -63,6 +63,8 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		Daymark_Syndication_Links::reset();
+		// A line an earlier test took stays taken in this static.
+		( new \ReflectionProperty( Outpost_Receipt_Renderer_Choice::class, 'taken' ) )->setValue( null, null );
 		$this->author   = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$this->requests = array();
 		add_filter( 'pre_http_request', array( $this, 'refuse_http' ), 1, 3 );
@@ -293,6 +295,88 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		remove_filter( 'daymark_syndication_links_plugin_active', '__return_true' );
 
 		$this->assertSame( 0, $out['daymark_lines'], 'Daymark hands its copies to Syndication Links instead.' );
+		$this->assertSame( 1, $out['outpost_lists'] );
+		$this->assertSame( $this->each_once(), $out['keys'] );
+		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
+	}
+
+	/**
+	 * A site that turns Outpost's list off keeps Daymark's line under
+	 * `outpost`, the same as under `separate`, and Outpost takes the line
+	 * again once its list is back.
+	 *
+	 * @dataProvider outpost_list_off
+	 *
+	 * @param string $how How the site turns Outpost's list off.
+	 */
+	public function test_outpost_choice_leaves_daymarks_line_when_outposts_list_is_off( string $how ): void {
+		$post_id  = $this->make_post();
+		$renderer = array( 'Outpost_Syndication_Links_Renderer', 'append_links' );
+		if ( 'filter' === $how ) {
+			add_filter( 'outpost_render_syndication_links', '__return_false' );
+		} else {
+			$this->assertTrue( remove_filter( 'the_content', $renderer, 99 ) );
+		}
+
+		$this->choose( 'separate' );
+		$separate = $this->render_single( $post_id );
+		$this->choose( 'outpost' );
+		$outpost = $this->render_single( $post_id );
+
+		$this->assertSame( 1, $separate['daymark_lines'] );
+		$this->assertSame( 0, $separate['outpost_lists'] );
+		$this->assertSame(
+			array(
+				self::TOOT  => 1,
+				self::TWEET => 1,
+			),
+			$separate['keys']
+		);
+		$this->assertSame( $separate, $outpost, "With Outpost's list off, the post shows Daymark's line as under separate." );
+
+		if ( 'filter' === $how ) {
+			remove_filter( 'outpost_render_syndication_links', '__return_false' );
+		} else {
+			add_filter( 'the_content', $renderer, 99 );
+		}
+		$back = $this->render_single( $post_id );
+		$this->assertSame( 0, $back['daymark_lines'] );
+		$this->assertSame( $this->each_once(), $back['keys'] );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function outpost_list_off(): array {
+		return array(
+			'filter returns false'   => array( 'filter' ),
+			'theme removes renderer' => array( 'renderer' ),
+		);
+	}
+
+	/**
+	 * "The reader disabled", read as Daymark active with its own line
+	 * turned off: Outpost prints its own list in every choice.
+	 *
+	 * @dataProvider choices
+	 *
+	 * @param string $choice Renderer choice.
+	 */
+	public function test_daymarks_line_turned_off_leaves_outpost_printing_its_own( string $choice ): void {
+		global $wp_filter;
+		$post_id = $this->make_post();
+		$daymark = null;
+		foreach ( $wp_filter['the_content']->callbacks[20] ?? array() as $callback ) {
+			if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof Daymark_Syndication_Links ) {
+				$daymark = $callback['function'];
+			}
+		}
+		$this->assertNotNull( $daymark, "Daymark's line is hooked at 20." );
+		$this->assertTrue( remove_filter( 'the_content', $daymark, 20 ) );
+		$this->choose( $choice );
+		$out = $this->render_single( $post_id );
+
+		$this->assertSame( 0, $out['daymark_lines'] );
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
