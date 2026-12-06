@@ -259,27 +259,6 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( $before, get_post_meta( $post_id ), 'Switching writes no receipt.' );
 	}
 
-	public function test_outpost_choice_takes_daymarks_line_again_when_it_is_put_back(): void {
-		global $wp_filter;
-		$post_id = $this->make_post();
-		$this->choose( 'outpost' );
-		$daymark = null;
-		foreach ( $wp_filter['the_content']->callbacks[20] ?? array() as $callback ) {
-			if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof Daymark_Syndication_Links ) {
-				$daymark = $callback['function'];
-			}
-		}
-		$this->assertNotNull( $daymark, "Daymark's line is hooked at 20." );
-
-		$this->assertSame( $this->once(), $this->render_single( $post_id )['keys'] );
-		// Another plugin, or a later bootstrap step, hooks the line again.
-		add_filter( 'the_content', $daymark, 20 );
-		$again = $this->render_single( $post_id );
-
-		$this->assertSame( 0, $again['daymark_lines'] );
-		$this->assertSame( $this->once(), $again['keys'] );
-	}
-
 	/**
 	 * @dataProvider choices
 	 *

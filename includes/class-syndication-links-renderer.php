@@ -75,7 +75,7 @@ final class Outpost_Syndication_Links_Renderer {
 		if ( $post_id <= 0 ) {
 			return $content;
 		}
-		return $content . self::render_for_content( $post_id );
+		return $content . self::render_for_post( $post_id );
 	}
 
 	/**
@@ -104,57 +104,7 @@ final class Outpost_Syndication_Links_Renderer {
 		if ( empty( $links ) ) {
 			return '';
 		}
-		return self::render_entries( $post_id, $links, self::own_entries( $links ), false );
-	}
 
-	/**
-	 * The links for one `the_content` call: Outpost's own, with the
-	 * renderer choice applied when Daymark is active
-	 * (Outpost_Receipt_Renderer_Choice).
-	 *
-	 * @param int $post_id Post id.
-	 */
-	public static function render_for_content( int $post_id ): string {
-		$links   = Outpost_Manual_Share_Syndication_Writeback::get_links( $post_id );
-		$own     = self::own_entries( $links );
-		$entries = Outpost_Receipt_Renderer_Choice::content_entries( $post_id, $own );
-		if ( empty( $entries ) ) {
-			return '';
-		}
-		$merged = false;
-		foreach ( $entries as $entry ) {
-			$merged = $merged || array( 'outpost' ) !== $entry['sources'];
-		}
-		return self::render_entries( $post_id, $links, $entries, $merged );
-	}
-
-	/**
-	 * Outpost's stored links as render entries.
-	 *
-	 * @param array<int, array<string,mixed>> $links Stored links.
-	 * @return array<int, array{url: string, label: string, sources: string[]}>
-	 */
-	private static function own_entries( array $links ): array {
-		$entries = array();
-		foreach ( $links as $entry ) {
-			$entries[] = array(
-				'url'     => (string) ( $entry['url'] ?? '' ),
-				'label'   => self::label_for( (string) ( $entry['platform_id'] ?? '' ) ),
-				'sources' => array( 'outpost' ),
-			);
-		}
-		return $entries;
-	}
-
-	/**
-	 * The hidden wrapper and its anchors.
-	 *
-	 * @param int                                                           $post_id      Post id.
-	 * @param array<int, array<string,mixed>>                                 $links        Outpost's stored links, for the filter.
-	 * @param array<int, array{url: string, label: string, sources: string[]}> $entries      Links to print.
-	 * @param bool                                                          $with_sources Name each link's sources.
-	 */
-	private static function render_entries( int $post_id, array $links, array $entries, bool $with_sources ): string {
 		/**
 		 * Filter whether to render syndication-links HTML for a post.
 		 *
@@ -176,15 +126,16 @@ final class Outpost_Syndication_Links_Renderer {
 		}
 
 		$anchors = '';
-		foreach ( $entries as $entry ) {
-			if ( '' === $entry['url'] ) {
+		foreach ( $links as $entry ) {
+			$url   = (string) ( $entry['url'] ?? '' );
+			$label = self::label_for( (string) ( $entry['platform_id'] ?? '' ) );
+			if ( '' === $url ) {
 				continue;
 			}
 			$anchors .= sprintf(
-				'<a class="u-syndication outpost-u-syndication-link" href="%s" rel="syndication"%s>%s</a>',
-				esc_url( $entry['url'] ),
-				$with_sources ? ' data-outpost-sources="' . esc_attr( implode( ' ', $entry['sources'] ) ) . '"' : '',
-				esc_html( $entry['label'] )
+				'<a class="u-syndication outpost-u-syndication-link" href="%s" rel="syndication">%s</a>',
+				esc_url( $url ),
+				esc_html( $label )
 			);
 		}
 		if ( '' === $anchors ) {
@@ -197,12 +148,7 @@ final class Outpost_Syndication_Links_Renderer {
 		);
 	}
 
-	/**
-	 * Display label for a platform id.
-	 *
-	 * @param string $platform_id Platform id.
-	 */
-	public static function label_for( string $platform_id ): string {
+	private static function label_for( string $platform_id ): string {
 		if ( isset( self::LABELS[ $platform_id ] ) ) {
 			return self::LABELS[ $platform_id ];
 		}

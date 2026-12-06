@@ -37,7 +37,6 @@ final class Outpost_Uninstaller {
 		'outpost_rewrite_version',
 		'outpost_encryption_key',
 		'outpost_settings',
-		'outpost_receipt_renderer',
 		'outpost_settings_api_keys',
 		'outpost_bridgy_silos_enabled',
 		'outpost_telegraph_enabled',
