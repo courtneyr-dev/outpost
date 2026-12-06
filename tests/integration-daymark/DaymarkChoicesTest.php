@@ -109,13 +109,15 @@ final class DaymarkChoicesTest extends TestCase {
 			10,
 			3
 		);
-		// A webmention sender: one request per Bridgy target.
+		// A webmention sender: one request per Bridgy target, named by its
+		// brid.gy URL, Outpost's chip id or a Syndication Links uid.
 		$this->hook(
 			'micropub_syndication',
 			static function ( $post_id, $targets ) {
 				foreach ( (array) $targets as $target ) {
-					if ( 0 === strpos( (string) $target, 'https://brid.gy/publish/' ) ) {
-						wp_remote_post( (string) $target );
+					$url = self::bridgy_url_for( (string) $target );
+					if ( '' !== $url ) {
+						wp_remote_post( $url );
 					}
 				}
 			},
@@ -269,12 +271,37 @@ final class DaymarkChoicesTest extends TestCase {
 		return $counts;
 	}
 
-	/** @return array<int, string> */
+	/**
+	 * The brid.gy URL a syndication uid publishes to, or ''. Outpost's chips
+	 * are `bridgy-<silo>`; Syndication Links (6967bce) advertises
+	 * `micropub-<silo>-bridgy` and `webmention-<silo>-bridgy`.
+	 */
+	private static function bridgy_url_for( string $target ): string {
+		if ( 0 === strpos( $target, 'https://brid.gy/publish/' ) ) {
+			return $target;
+		}
+		if ( 1 === preg_match( '/^(?:bridgy-([a-z]+)|(?:micropub|webmention)-([a-z]+)-bridgy)$/', $target, $m ) ) {
+			return 'https://brid.gy/publish/' . ( '' !== $m[1] ? $m[1] : $m[2] );
+		}
+		return '';
+	}
+
+	/**
+	 * Targets a client that ignores the offered list could name: the brid.gy
+	 * URLs of every enabled silo, hidden or not.
+	 *
+	 * @return array<int, string>
+	 */
 	private static function every_target(): array {
 		return array( 'https://brid.gy/publish/mastodon', 'https://brid.gy/publish/bluesky', 'https://brid.gy/publish/flickr' );
 	}
 
-	/** @return array<int, string> */
+	/**
+	 * What the composer can send: the chips offered under the current
+	 * choices. The Micropub plugin answers 400 to a uid it didn't advertise.
+	 *
+	 * @return array<int, string>
+	 */
 	private static function chip_ids(): array {
 		return array_column( ( new Outpost_Bridgy_Publish_Adapter() )->platform_chips(), 'id' );
 	}
@@ -287,7 +314,7 @@ final class DaymarkChoicesTest extends TestCase {
 	}
 
 	public function test_both_senders_post_when_nothing_is_chosen(): void {
-		self::publish_from_outpost( self::every_target() );
+		self::publish_from_outpost( self::chip_ids() );
 
 		$this->assertSame(
 			array(
@@ -310,7 +337,7 @@ final class DaymarkChoicesTest extends TestCase {
 				'sender_' . self::BLUESKY  => 'daymark',
 			)
 		);
-		self::publish_from_outpost( self::every_target() );
+		self::publish_from_outpost( self::chip_ids() );
 
 		$this->assertSame(
 			array(
@@ -332,7 +359,7 @@ final class DaymarkChoicesTest extends TestCase {
 				'sender_' . self::BLUESKY  => 'outpost',
 			)
 		);
-		$post_id = self::publish_from_outpost( self::every_target() );
+		$post_id = self::publish_from_outpost( self::chip_ids() );
 
 		$this->assertSame(
 			array(
@@ -355,7 +382,39 @@ final class DaymarkChoicesTest extends TestCase {
 				'sender_' . self::BLUESKY  => 'hold',
 			)
 		);
-		self::publish_from_outpost( self::every_target() );
+		$this->assertSame( array( 'bridgy-flickr' ), self::chip_ids(), 'Hold hides both Bridgy chips.' );
+
+		foreach ( array(
+			'the chips the composer offers' => self::chip_ids(),
+			'hidden brid.gy targets'        => self::every_target(),
+		) as $shape => $targets ) {
+			$this->urls = array();
+			self::publish_from_outpost( $targets );
+
+			$this->assertSame(
+				array(
+					'bridgy-mastodon' => 0,
+					'helper-mastodon' => 0,
+					'bridgy-bluesky'  => 0,
+					'helper-bluesky'  => 0,
+					'bridgy-flickr'   => 1,
+					'helper-x'        => 1,
+				),
+				$this->sends(),
+				"Hold, request naming {$shape}."
+			);
+		}
+	}
+
+	public function test_outpost_as_sender_keeps_the_helper_off_when_the_bridgy_chip_is_unticked(): void {
+		self::choose(
+			array(
+				'sender_' . self::MASTODON => 'outpost',
+				'sender_' . self::BLUESKY  => 'outpost',
+			)
+		);
+		$this->assertSame( array( 'bridgy-mastodon', 'bridgy-bluesky', 'bridgy-flickr' ), self::chip_ids(), 'Outpost as sender keeps every chip on offer.' );
+		$post_id = self::publish_from_outpost( array( 'bridgy-flickr' ) );
 
 		$this->assertSame(
 			array(
@@ -366,8 +425,10 @@ final class DaymarkChoicesTest extends TestCase {
 				'bridgy-flickr'   => 1,
 				'helper-x'        => 1,
 			),
-			$this->sends()
+			$this->sends(),
+			'Outpost is the one sender for both networks; the writer chose not to send there.'
 		);
+		$this->assertSame( array( 'atmosphere', 'share-on-mastodon' ), Outpost_Daymark_Choices::held_helpers( $post_id ) );
 	}
 
 	public function test_an_unknown_stored_sender_holds(): void {
@@ -378,13 +439,75 @@ final class DaymarkChoicesTest extends TestCase {
 		$this->assertSame( 0, $sends['bridgy-mastodon'] + $sends['helper-mastodon'], 'A damaged choice sends nothing rather than twice.' );
 	}
 
-	public function test_a_post_without_the_overlapping_target_keeps_its_helpers(): void {
+	public function test_hold_holds_the_helper_on_a_post_that_names_no_bridgy_target(): void {
 		self::choose( array( 'sender_' . self::MASTODON => 'hold' ) );
-		self::publish_from_outpost( array( 'https://brid.gy/publish/flickr' ) );
+		self::publish_from_outpost( self::chip_ids() );
 
 		$sends = $this->sends();
-		$this->assertSame( 1, $sends['helper-mastodon'], 'No Bridgy Mastodon target, no overlap: Share on Mastodon keeps its own decision.' );
+		$this->assertSame( 0, $sends['helper-mastodon'] + $sends['bridgy-mastodon'], 'Hold for Mastodon sends nothing there.' );
+		$this->assertSame( 1, $sends['helper-bluesky'], 'Bluesky is unchosen, so ATmosphere keeps its own decision.' );
+		$this->assertSame( 1, $sends['bridgy-bluesky'] );
 		$this->assertSame( 1, $sends['bridgy-flickr'] );
+
+		// A create with no mp-syndicate-to property at all.
+		$this->urls = array();
+		$input      = apply_filters(
+			'before_micropub',
+			array(
+				'type'       => array( 'h-entry' ),
+				'properties' => array( 'content' => array( 'Synthetic post with no targets.' ) ),
+			)
+		);
+		$post_id    = (int) wp_insert_post(
+			array(
+				'post_title'   => 'No targets',
+				'post_content' => 'Synthetic post with no targets.',
+				'post_status'  => 'publish',
+			)
+		);
+		do_action( 'after_micropub', $input, array( 'ID' => $post_id ) );
+		$this->assertSame( 0, $this->sends()['helper-mastodon'] );
+		$this->assertArrayNotHasKey( 'mp-syndicate-to', $input['properties'], 'A request without targets gains none.' );
+	}
+
+	public function test_a_syndication_links_bridgy_target_counts_as_the_same_network(): void {
+		self::choose(
+			array(
+				'sender_' . self::MASTODON => 'daymark',
+				'sender_' . self::BLUESKY  => 'hold',
+			)
+		);
+		$targets = array_merge( self::chip_ids(), array( 'micropub-mastodon-bridgy', 'webmention-bluesky-bridgy' ) );
+		$input   = apply_filters(
+			'before_micropub',
+			array(
+				'type'       => array( 'h-entry' ),
+				'properties' => array( 'mp-syndicate-to' => $targets ),
+			)
+		);
+		$this->assertSame( array( 'bridgy-flickr' ), $input['properties']['mp-syndicate-to'], 'Both Syndication Links Bridgy targets are stripped.' );
+		do_action( 'after_micropub', $input, array( 'ID' => 0 ) );
+
+		self::publish_from_outpost( $targets );
+		$this->assertSame(
+			array(
+				'bridgy-mastodon' => 0,
+				'helper-mastodon' => 1,
+				'bridgy-bluesky'  => 0,
+				'helper-bluesky'  => 0,
+				'bridgy-flickr'   => 1,
+				'helper-x'        => 1,
+			),
+			$this->sends()
+		);
+
+		// Outpost as sender keeps a Syndication Links Bridgy target: it is Bridgy.
+		$this->urls = array();
+		self::choose( array( 'sender_' . self::MASTODON => 'outpost' ) );
+		self::publish_from_outpost( array( 'micropub-mastodon-bridgy' ) );
+		$sends = $this->sends();
+		$this->assertSame( 1, $sends['bridgy-mastodon'] );
+		$this->assertSame( 0, $sends['helper-mastodon'] );
 	}
 
 	public function test_a_mark_keeps_the_helpers_picked_for_it_in_daymark(): void {
@@ -416,7 +539,7 @@ final class DaymarkChoicesTest extends TestCase {
 			'before_micropub',
 			array(
 				'type'       => array( 'h-entry' ),
-				'properties' => array( 'mp-syndicate-to' => self::every_target() ),
+				'properties' => array( 'mp-syndicate-to' => self::chip_ids() ),
 			)
 		);
 		$post_id = (int) wp_insert_post(
@@ -428,7 +551,7 @@ final class DaymarkChoicesTest extends TestCase {
 			)
 		);
 		do_action( 'after_micropub', $input, array( 'ID' => $post_id ) );
-		$this->assertSame( array( 'https://brid.gy/publish/flickr' ), $input['properties']['mp-syndicate-to'] );
+		$this->assertSame( array( 'bridgy-flickr' ), $input['properties']['mp-syndicate-to'] );
 
 		wp_publish_post( $post_id );
 		$sends = $this->sends();
@@ -512,7 +635,7 @@ final class DaymarkChoicesTest extends TestCase {
 		$this->assertStringNotContainsString( 'synthetic-token', (string) wp_json_encode( $fields ) );
 
 		self::choose( array( 'sender_' . self::MASTODON => 'outpost' ) );
-		self::publish_from_outpost( self::every_target() );
+		self::publish_from_outpost( self::chip_ids() );
 		$this->assertSame( array( 'sender_' . self::MASTODON => 'outpost' ), get_option( self::OPTION ), 'Publishing stores nothing in the choices.' );
 	}
 
