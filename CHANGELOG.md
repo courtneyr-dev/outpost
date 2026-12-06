@@ -7,6 +7,10 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A "Syndication links" section on the settings screen picks who prints a post's copy links when Daymark is active too (`outpost_receipt_renderer`). "Separate" (the default) keeps both lists as before. "Outpost" takes Daymark's "Also on" line off that post and prints each copy once in Outpost's list, with `data-outpost-sources` naming where it was recorded (`outpost`, `daymark`, or `daymark:<plugin>`). "Daymark" hands Outpost's links to Daymark through `daymark_plugin_copies` and leaves out only the ones Daymark's line prints. Either plugin falls back to printing its own wherever the other one doesn't print, such as archives, posts that aren't Marks, or sites running the Syndication Links plugin. Switching writes no post meta. Without Daymark, every value prints Outpost's list unchanged. Uninstall deletes the option.
+
 ## [1.0.30] - Unreleased
 
 ### Fixed
