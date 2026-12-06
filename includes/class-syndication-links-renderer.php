@@ -16,7 +16,9 @@
  *     </div>
  *
  * The `hidden` attribute keeps the wrapper out of visible content by
- * default (mf2 parsers see the source HTML). Themes wanting to show
+ * default (mf2 parsers see the source HTML). Under the `outpost`
+ * receipt renderer, a list that carries Daymark's links prints without
+ * `hidden`, after "Also on:" (Outpost_Receipt_Renderer_Choice). Themes wanting to show
  * the syndication links override `[hidden]` in CSS or use the
  * `outpost_render_syndication_links` filter for full programmatic
  * control.
@@ -147,12 +149,13 @@ final class Outpost_Syndication_Links_Renderer {
 	}
 
 	/**
-	 * The hidden wrapper and its anchors.
+	 * The wrapper and its anchors: hidden, or shown when it carries
+	 * Daymark's links in place of Daymark's line.
 	 *
 	 * @param int                                                           $post_id      Post id.
 	 * @param array<int, array<string,mixed>>                                 $links        Outpost's stored links, for the filter.
 	 * @param array<int, array{url: string, label: string, sources: string[]}> $entries      Links to print.
-	 * @param bool                                                          $with_sources Name each link's sources.
+	 * @param bool                                                          $with_sources Name each link's sources and show the list.
 	 */
 	private static function render_entries( int $post_id, array $links, array $entries, bool $with_sources ): string {
 		/**
@@ -175,25 +178,35 @@ final class Outpost_Syndication_Links_Renderer {
 			return '';
 		}
 
-		$anchors = '';
+		$anchors = array();
 		foreach ( $entries as $entry ) {
 			if ( '' === $entry['url'] ) {
 				continue;
 			}
-			$anchors .= sprintf(
+			$anchors[] = sprintf(
 				'<a class="u-syndication outpost-u-syndication-link" href="%s" rel="syndication"%s>%s</a>',
 				esc_url( $entry['url'] ),
 				$with_sources ? ' data-outpost-sources="' . esc_attr( implode( ' ', $entry['sources'] ) ) . '"' : '',
 				esc_html( $entry['label'] )
 			);
 		}
-		if ( '' === $anchors ) {
+		if ( empty( $anchors ) ) {
 			return '';
+		}
+
+		if ( $with_sources ) {
+			// Daymark's links are here because its "Also on" line is off,
+			// so readers see this list in that line's place.
+			return sprintf(
+				'<div class="outpost-syndication-links">%s %s</div>',
+				esc_html__( 'Also on:', 'outpost-mobile-publishing' ),
+				implode( ' · ', $anchors )
+			);
 		}
 
 		return sprintf(
 			'<div class="outpost-syndication-links" hidden>%s</div>',
-			$anchors
+			implode( '', $anchors )
 		);
 	}
 

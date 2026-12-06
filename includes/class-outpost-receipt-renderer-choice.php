@@ -19,7 +19,8 @@
  *   - `outpost`: Outpost's list also carries the copies Daymark would
  *     have printed, each once, and Daymark's line is taken off
  *     `the_content`. Each link names where its copy was recorded. A
- *     site that turns Outpost's list off keeps Daymark's line.
+ *     list that holds Daymark's links shows to readers in that line's
+ *     place. A site that turns Outpost's list off keeps Daymark's line.
  *   - `daymark`: Outpost's links join Daymark's list through
  *     `daymark_plugin_copies` (plugin `outpost`), and Outpost leaves out
  *     the links Daymark prints. Daymark only prints on a single Mark in
@@ -368,7 +369,7 @@ final class Outpost_Receipt_Renderer_Choice {
 	public static function render_field(): void {
 		$choices = array(
 			self::SEPARATE => __( 'Each plugin prints its own links. A copy both plugins recorded is linked twice.', 'outpost-mobile-publishing' ),
-			self::OUTPOST  => __( 'Outpost prints one hidden list for IndieWeb tools, with Daymark\'s copies in it. Daymark\'s "Also on" line no longer shows.', 'outpost-mobile-publishing' ),
+			self::OUTPOST  => __( 'Outpost prints one "Also on" list with Daymark\'s copies in it, in place of Daymark\'s line. Readers see it when it holds a Daymark copy.', 'outpost-mobile-publishing' ),
 			self::DAYMARK  => __( 'Daymark\'s "Also on" line includes Outpost\'s links on a single Mark. Outpost still prints its links everywhere else.', 'outpost-mobile-publishing' ),
 		);
 		$current = self::mode();
