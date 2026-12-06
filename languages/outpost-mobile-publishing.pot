@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-06T13:24:48+00:00\n"
+"POT-Creation-Date: 2026-12-06T23:12:49+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: outpost-mobile-publishing\n"
@@ -849,7 +849,7 @@ msgstr ""
 
 #. translators: 1: minimum length, 2: maximum length
 #: includes/class-geocode-endpoint.php:175
-#: includes/class-media-lookup-endpoint.php:195
+#: includes/class-media-lookup-endpoint.php:217
 #, php-format
 msgid "Search query must be between %1$d and %2$d characters."
 msgstr ""
@@ -972,31 +972,43 @@ msgstr ""
 msgid "Invalid snooze duration."
 msgstr ""
 
-#: includes/class-media-lookup-endpoint.php:133
+#: includes/class-media-lookup-endpoint.php:150
 msgid "Outpost media lookup requires an authenticated user."
 msgstr ""
 
-#: includes/class-media-lookup-endpoint.php:207
+#: includes/class-media-lookup-endpoint.php:229
 msgid "Unknown lookup kind."
 msgstr ""
 
-#: includes/class-media-lookup-endpoint.php:217
+#: includes/class-media-lookup-endpoint.php:239
 msgid "Post Kinds for IndieWeb must be active to look up media."
 msgstr ""
 
-#: includes/class-media-lookup-endpoint.php:238
+#: includes/class-media-lookup-endpoint.php:264
 msgid "The metadata lookup service could not be reached."
 msgstr ""
 
-#: includes/class-media-lookup-endpoint.php:253
+#: includes/class-media-lookup-endpoint.php:279
 msgid "The lookup was not authorized. Sign out and back in to refresh your token."
 msgstr ""
 
-#: includes/class-media-lookup-endpoint.php:270
+#: includes/class-media-lookup-endpoint.php:296
 msgid "The metadata lookup service returned an error."
 msgstr ""
 
-#: includes/class-media-lookup-endpoint.php:365
+#: includes/class-media-lookup-endpoint.php:372
+msgid "Unknown game lookup source."
+msgstr ""
+
+#: includes/class-media-lookup-endpoint.php:381
+msgid "Unknown game type."
+msgstr ""
+
+#: includes/class-media-lookup-endpoint.php:393
+msgid "Invalid game ID."
+msgstr ""
+
+#: includes/class-media-lookup-endpoint.php:536
 msgid "Too many lookups. Try again in a minute."
 msgstr ""
 
