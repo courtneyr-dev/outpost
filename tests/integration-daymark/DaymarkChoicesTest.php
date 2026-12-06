@@ -405,6 +405,77 @@ final class DaymarkChoicesTest extends TestCase {
 		$this->assertSame( 0, $sends['helper-mastodon'] + $sends['helper-bluesky'], 'Daymark\'s own selection still governs a Mark.' );
 	}
 
+	public function test_a_scheduled_post_is_held_when_it_goes_live(): void {
+		self::choose(
+			array(
+				'sender_' . self::MASTODON => 'hold',
+				'sender_' . self::BLUESKY  => 'hold',
+			)
+		);
+		$input   = apply_filters(
+			'before_micropub',
+			array(
+				'type'       => array( 'h-entry' ),
+				'properties' => array( 'mp-syndicate-to' => self::every_target() ),
+			)
+		);
+		$post_id = (int) wp_insert_post(
+			array(
+				'post_title'   => 'Scheduled sender check',
+				'post_content' => 'Synthetic scheduled post.',
+				'post_status'  => 'future',
+				'post_date'    => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
+			)
+		);
+		do_action( 'after_micropub', $input, array( 'ID' => $post_id ) );
+		$this->assertSame( array( 'https://brid.gy/publish/flickr' ), $input['properties']['mp-syndicate-to'] );
+
+		wp_publish_post( $post_id );
+		$sends = $this->sends();
+		$this->assertSame( 0, $sends['helper-mastodon'] + $sends['helper-bluesky'], 'The hold recorded at insert applies when the post goes live a day later.' );
+		$this->assertSame( 1, $sends['helper-x'] );
+	}
+
+	public function test_a_hold_from_one_request_does_not_reach_the_next_post(): void {
+		self::choose( array( 'sender_' . self::MASTODON => 'hold' ) );
+		// An update request: Micropub runs before_micropub and after_micropub but inserts nothing.
+		$input = apply_filters(
+			'before_micropub',
+			array(
+				'action'     => 'update',
+				'properties' => array( 'mp-syndicate-to' => array( 'https://brid.gy/publish/mastodon' ) ),
+			)
+		);
+		do_action( 'after_micropub', $input, array( 'ID' => 0 ) );
+
+		$post_id = (int) wp_insert_post(
+			array(
+				'post_title'   => 'Block editor post',
+				'post_content' => 'Synthetic post from another editor.',
+				'post_status'  => 'publish',
+			)
+		);
+		$this->assertSame( array(), Outpost_Daymark_Choices::held_helpers( $post_id ) );
+		$this->assertSame( 1, $this->sends()['helper-mastodon'] );
+	}
+
+	public function test_the_settings_tab_renders_its_choices_and_limits(): void {
+		require_once ABSPATH . 'wp-admin/includes/template.php';
+		self::choose( array( 'share_target' => 'outpost' ) );
+		$html = self::capture(
+			static function () {
+				Outpost_Daymark_Choices::render_tab( Outpost_Daymark_Choices::TAB );
+			}
+		);
+
+		foreach ( array( 'launcher', 'install', 'share_target', 'sender_' . self::BLUESKY, 'sender_' . self::MASTODON ) as $field ) {
+			$this->assertSame( 1, substr_count( $html, '<select id="outpost-settings-' . $field . '" name="outpost_settings[' . $field . ']">' ), "One select for {$field}." );
+		}
+		$this->assertStringContainsString( 'value="outpost" selected', $html );
+		$this->assertStringContainsString( 'Daymark 0.23.0 has no setting or filter for its own manifest', $html );
+		$this->assertStringContainsString( 'outpost_save_settings_daymark_choices', $html );
+	}
+
 	public function test_a_chip_given_to_daymark_or_held_is_not_offered(): void {
 		$this->assertContains( 'bridgy-mastodon', self::chip_ids() );
 		self::choose(
