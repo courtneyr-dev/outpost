@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-06T13:19:11+00:00\n"
+"POT-Creation-Date: 2026-12-06T13:24:48+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: outpost-mobile-publishing\n"
@@ -1000,39 +1000,39 @@ msgstr ""
 msgid "Too many lookups. Try again in a minute."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:74
+#: includes/class-outpost-receipt-renderer-choice.php:75
 msgid "Who prints syndication links when Daymark is active."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:348
+#: includes/class-outpost-receipt-renderer-choice.php:349
 msgid "Syndication links"
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:354
+#: includes/class-outpost-receipt-renderer-choice.php:355
 msgid "Who prints them"
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:362
+#: includes/class-outpost-receipt-renderer-choice.php:363
 msgid "Outpost and Daymark each link a post to its copies on other networks. Choose who prints those links when both plugins are active. Saved links stay as they are, whichever you choose."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:364
+#: includes/class-outpost-receipt-renderer-choice.php:365
 msgid "Daymark isn't active, so Outpost prints its own links whatever you choose."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:370
+#: includes/class-outpost-receipt-renderer-choice.php:371
 msgid "Each plugin prints its own links. A copy both plugins recorded is linked twice."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:371
-msgid "Outpost prints one hidden list for IndieWeb tools, with Daymark's copies in it. Daymark's \"Also on\" line no longer shows."
+#: includes/class-outpost-receipt-renderer-choice.php:372
+msgid "Outpost prints one \"Also on\" list with Daymark's copies in it, in place of Daymark's line. Readers see it when it holds a Daymark copy."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:372
+#: includes/class-outpost-receipt-renderer-choice.php:373
 msgid "Daymark's \"Also on\" line includes Outpost's links on a single Mark. Outpost still prints its links everywhere else."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:375
+#: includes/class-outpost-receipt-renderer-choice.php:376
 msgid "Who prints syndication links"
 msgstr ""
 
@@ -1401,6 +1401,10 @@ msgstr ""
 #: includes/class-syndication-capture-controller.php:258
 #, php-format
 msgid "This URL's domain doesn't match the expected %1$s domain. Confirm the URL is correct, then resubmit with confirm_mismatch=true."
+msgstr ""
+
+#: includes/class-syndication-links-renderer.php:202
+msgid "Also on:"
 msgstr ""
 
 #: includes/companions/bridgy-publish/class-silo-registry.php:97
