@@ -71,7 +71,9 @@ final class Outpost_PWA_Shell {
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<title>Outpost</title>
+		<?php if ( self::installable() ) : ?>
 	<link rel="manifest" href="/post/manifest.json">
+		<?php endif; ?>
 	<link rel="icon" type="image/svg+xml" href="<?php echo esc_url( OUTPOST_PLUGIN_URL . 'assets/icons/outpost-icon.svg' ); ?>">
 	<link rel="apple-touch-icon" href="<?php echo esc_url( OUTPOST_PLUGIN_URL . 'assets/icons/apple-touch-icon.png' ); ?>">
 		<?php if ( null !== $entry_url ) : ?>
@@ -517,6 +519,15 @@ final class Outpost_PWA_Shell {
 	}
 
 	/**
+	 * Whether the shell links its manifest, which is what lets a browser
+	 * offer Outpost as an installable app. The manifest URL answers either
+	 * way, so an installed copy keeps working.
+	 */
+	public static function installable(): bool {
+		return (bool) apply_filters( 'outpost_pwa_installable', true );
+	}
+
+	/**
 	 * Emit the PWA manifest JSON.
 	 *
 	 * Real icons land with assets/icons in Phase D; the entries below point at
@@ -598,6 +609,18 @@ final class Outpost_PWA_Shell {
 				),
 			),
 		);
+
+		/**
+		 * Filters the PWA manifest before it is sent. The Daymark
+		 * integration drops `share_target` when the site gives the share
+		 * sheet to Daymark.
+		 *
+		 * @param array<string, mixed> $manifest Manifest fields.
+		 */
+		$filtered = apply_filters( 'outpost_pwa_manifest', $manifest );
+		if ( is_array( $filtered ) ) {
+			$manifest = $filtered;
+		}
 
 		self::send_json_header();
 		// Default escaping plus hex-encoded <, >, &, ' and ", so no manifest
