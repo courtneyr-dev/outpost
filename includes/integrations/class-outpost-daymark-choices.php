@@ -100,7 +100,7 @@ final class Outpost_Daymark_Choices {
 		if ( '' === $value ) {
 			return '';
 		}
-		return in_array( $value, self::SENDER_VALUES, true ) ? $value : 'hold';
+		return in_array( $value, self::SENDER_VALUES, true ) ? $value : '';
 	}
 
 	/**
@@ -282,7 +282,7 @@ final class Outpost_Daymark_Choices {
 			return $manifest;
 		}
 		if ( 'daymark' === self::entry_choice( 'share_target' ) ) {
-			unset( $manifest['share_target'] );
+			unset( $manifest['share_target'], $manifest['scope'] );
 		}
 		return $manifest;
 	}
@@ -315,7 +315,7 @@ final class Outpost_Daymark_Choices {
 		if ( 'outpost' !== $choice && 'both' !== $choice ) {
 			return;
 		}
-		if ( 'outpost' === $choice ) {
+		if ( 'outpost' === $choice || 'both' === $choice ) {
 			$bar->remove_node( 'daymark-open' );
 			$bar->remove_node( 'new-daymark' );
 		}
@@ -416,7 +416,7 @@ final class Outpost_Daymark_Choices {
 			update_post_meta( $post->ID, self::HELD_META, wp_json_encode( array_values( array_unique( self::$pending ) ) ) );
 			self::$pending = array();
 		}
-		if ( 'publish' === $new_status && in_array( 'atmosphere', self::held_helpers( $post->ID ), true ) ) {
+		if ( 'publish' === $new_status && 'new' === $old_status && in_array( 'atmosphere', self::held_helpers( $post->ID ), true ) ) {
 			update_post_meta( $post->ID, 'atmosphere_disabled', '1' );
 		}
 	}
