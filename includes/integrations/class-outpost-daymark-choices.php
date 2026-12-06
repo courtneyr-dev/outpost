@@ -31,8 +31,9 @@ final class Outpost_Daymark_Choices {
 	public const TAB = 'daymark_choices';
 
 	/**
-	 * Post meta naming the helpers held for a post Outpost published with an
-	 * overlapping Bridgy target. JSON list of Daymark helper ids.
+	 * Post meta naming the helpers held for a post Outpost published while
+	 * the site gave that network to Outpost or held it. JSON list of
+	 * Daymark helper ids.
 	 */
 	public const HELD_META = '_outpost_daymark_held_helpers';
 
@@ -185,7 +186,7 @@ final class Outpost_Daymark_Choices {
 			}
 		}
 		if ( $any_sender ) {
-			$limits[] = __( 'Sender choices apply to posts published from Outpost with a Bridgy target. A post written in Daymark keeps the helpers picked for it there, and Daymark 0.23.0 offers no filter on its own syndication targets.', 'outpost-mobile-publishing' );
+			$limits[] = __( 'Sender choices apply to every post published from Outpost. A post written in Daymark keeps the helpers picked for it there, and Daymark 0.23.0 offers no filter on its own syndication targets.', 'outpost-mobile-publishing' );
 		}
 		return $limits;
 	}
@@ -361,8 +362,11 @@ final class Outpost_Daymark_Choices {
 
 	/**
 	 * Apply sender choices to a Micropub request before the Micropub plugin
-	 * checks and stores it: strip a Bridgy target the site gave to Daymark
-	 * or held, and remember which helpers to hold for the post it creates.
+	 * checks and stores it. A Bridgy target for a network the site gave to
+	 * Daymark or held is stripped. On a create, the helper for a network
+	 * the site gave to Outpost or held is remembered for the post, whether
+	 * or not the request names a Bridgy target: under Hold the composer
+	 * isn't offered one, and under Outpost the writer may leave it unticked.
 	 *
 	 * @param mixed $input Parsed Micropub request.
 	 * @return mixed
@@ -372,27 +376,50 @@ final class Outpost_Daymark_Choices {
 		if ( ! is_array( $input ) || ! isset( $input['properties'] ) || ! is_array( $input['properties'] ) || ! self::daymark_active() ) {
 			return $input;
 		}
-		if ( ! isset( $input['properties']['mp-syndicate-to'] ) ) {
-			return $input;
-		}
 
-		$requested = array_map( 'strval', (array) $input['properties']['mp-syndicate-to'] );
-		$kept      = $requested;
+		$has_targets = isset( $input['properties']['mp-syndicate-to'] );
+		$requested   = $has_targets ? array_map( 'strval', (array) $input['properties']['mp-syndicate-to'] ) : array();
+		$kept        = $requested;
+		$is_create   = ! isset( $input['action'] ) || 'create' === $input['action'];
 		foreach ( self::overlaps() as $key => $overlap ) {
 			$choice = self::sender_choice( $key );
-			if ( '' === $choice || array() === array_intersect( $requested, $overlap['targets'] ) ) {
+			if ( '' === $choice ) {
 				continue;
 			}
 			if ( 'outpost' !== $choice ) {
-				$kept = array_diff( $kept, $overlap['targets'] );
+				$kept = array_filter(
+					$kept,
+					static function ( string $target ) use ( $overlap ): bool {
+						return ! self::is_bridgy_target( $target, $overlap );
+					}
+				);
 			}
-			if ( 'daymark' !== $choice && in_array( $overlap['helper'], self::HOLDABLE, true ) ) {
+			if ( $is_create && 'daymark' !== $choice && in_array( $overlap['helper'], self::HOLDABLE, true ) ) {
 				self::$pending[] = $overlap['helper'];
 			}
 		}
 
-		$input['properties']['mp-syndicate-to'] = array_values( $kept );
+		if ( $has_targets ) {
+			$input['properties']['mp-syndicate-to'] = array_values( $kept );
+		}
 		return $input;
+	}
+
+	/**
+	 * Whether a syndication uid publishes to an overlap's network through
+	 * Bridgy: Outpost's own chip id or brid.gy URL, or another target that
+	 * names Bridgy and the network, as the composer's Bridgy suggestion
+	 * matches them. Syndication Links advertises `micropub-<network>-bridgy`
+	 * and `webmention-<network>-bridgy`.
+	 *
+	 * @param array{network: string, targets: array<int, string>} $overlap Overlap from overlaps().
+	 */
+	private static function is_bridgy_target( string $target, array $overlap ): bool {
+		if ( in_array( $target, $overlap['targets'], true ) ) {
+			return true;
+		}
+		$uid = strtolower( $target );
+		return false !== strpos( $uid, 'bridgy' ) && false !== strpos( $uid, $overlap['network'] );
 	}
 
 	public static function clear_pending(): void {
