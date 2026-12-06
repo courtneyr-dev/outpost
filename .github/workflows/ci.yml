@@ -299,6 +299,14 @@ jobs:
             docker compose --project-name "$project" logs --tail=300 || true
           done
 
+      - name: PHP version and debug.log (on failure)
+        # .wp-env.json turns WP_DEBUG_DISPLAY off, so a fatal error during
+        # the suite reaches only the tests site's debug.log.
+        if: failure()
+        run: |
+          npx wp-env run tests-cli php -v || true
+          npx wp-env run tests-cli tail -n 80 wp-content/debug.log || true
+
       - name: Stop wp-env
         if: always()
         run: npm run wp-env:stop || true
