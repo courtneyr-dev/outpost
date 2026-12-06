@@ -919,6 +919,12 @@ add_action(
 	}
 );
 
+// Daymark on the same site: which app each entry point opens, and which
+// sender posts to a network both can reach. Every callback returns early
+// unless Daymark is loaded, and every choice starts unset.
+require_once OUTPOST_PLUGIN_DIR . 'includes/integrations/class-outpost-daymark-choices.php';
+Outpost_Daymark_Choices::register();
+
 /**
  * Deactivation hook. Deletes the iOS Shortcut's application passwords: the
  * rule that limits them to the Shortcut route is Outpost code, so a password

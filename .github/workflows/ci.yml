@@ -198,6 +198,18 @@ jobs:
           docker compose -f tests/mock-server/docker-compose.yml logs
           exit 1
 
+      - name: Check out Daymark 0.23.0
+        # Real Daymark for the Daymark suite below, pinned to the 0.23.0
+        # release commit. Its bootstrap stops the run when this checkout is
+        # missing or isn't 0.23.0. wp-env mounts the repository, so the
+        # tests-cli container sees it under .cache/daymark.
+        uses: actions/checkout@v7
+        with:
+          repository: jeffpaul/daymark
+          ref: 2391a7629bee47dba82aab73b530e0ec03e444a0
+          path: .cache/daymark
+          persist-credentials: false
+
       - name: Start wp-env
         # First start pulls the WP/MySQL/PHP images (cached on subsequent runs).
         # The tests env mirrors the dev env config plus WP_DEBUG_LOG enabled.
@@ -212,6 +224,12 @@ jobs:
         # gateway IP on Linux runners — the tests-cli container's view of
         # the runner host where WireMock binds.
         run: npm run test:integration
+
+      - name: Run the Daymark suite
+        # Outpost's Daymark choices against real Daymark 0.23.0, with
+        # stand-ins for the helper plugins Daymark manages. A skipped or
+        # incomplete test fails the step.
+        run: npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost -- vendor/bin/phpunit -c tests/integration-daymark/phpunit.xml.dist --fail-on-skipped --fail-on-incomplete
 
       - name: wp-env logs (on failure)
         if: failure()

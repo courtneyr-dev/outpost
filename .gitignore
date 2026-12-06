@@ -127,3 +127,6 @@ tests/bombadil/output/
 # web-testing toolkit (tests/web-testing/): minted sessions and run output
 tests/web-testing/.auth/
 tests/web-testing/output/
+
+# Daymark checkout for the Daymark suite (CI clones it here).
+.cache/
