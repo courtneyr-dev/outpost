@@ -18,11 +18,22 @@
  * so the call is server-side and same-site.
  *
  * Contract:
- *   POST /wp-json/outpost/v1/lookup   { kind, q, type?, access_token? }
+ *   POST /wp-json/outpost/v1/lookup   { kind, q, type?, source?, id?, access_token? }
  *   → 200 { results: [ {title,cover,creator,year,external_id,url}, … ],
  *           kind, notConfigured: bool }
  *   → 501 post_kinds_inactive   when Post Kinds isn't active
  *   → 400 invalid_kind / invalid_query
+ *   → 400 invalid_source / invalid_type / invalid_id (game lookups, below)
+ *
+ * Game lookups (kind `play` or `game`) forward `source`, `type` and `id` to
+ * Post Kinds' `/lookup/game` only while that route accepts `source=local`,
+ * which Post Kinds adds when Games Collector is active. Otherwise those
+ * parameters are ignored and the request runs as before. With a valid `id`,
+ * `q` may be empty. Rows from `source=local` are catalog records: each keeps
+ * the six fields above with `cover`, `external_id` and `url` empty, plus
+ * `source: "local"`, `catalog: {plugin, post_id}`, `provider` and
+ * `provider_id`, as Post Kinds returned them. Outpost never reads catalog
+ * posts itself; a record Post Kinds doesn't return never appears here.
  *   → 429 rate_limited
  *   → 401 unauthorized          (incl. inner-dispatch 401/403 — the GoDaddy
  *                                bearer-in-body case that never reached WP)
@@ -71,6 +82,12 @@ final class Outpost_Media_Lookup_Endpoint {
 
 	/** Content types Post Kinds' video lookup accepts for the `type` param. */
 	private const VIDEO_TYPES = array( 'movie', 'tv', 'multi' );
+
+	/** Post Kinds' catalog lookup source, present while Games Collector is active. */
+	private const CATALOG_SOURCE = 'local';
+
+	/** The catalog plugin a local row's reference must name. */
+	private const CATALOG_PLUGIN = 'games-collector';
 
 	/**
 	 * Hook the route registration onto rest_api_init.
@@ -186,8 +203,13 @@ final class Outpost_Media_Lookup_Endpoint {
 		$query = sanitize_text_field( (string) $request->get_param( 'q' ) );
 		$query = trim( $query );
 
+		$catalog = self::catalog_params( $request, $kind );
+		if ( is_wp_error( $catalog ) ) {
+			return $catalog;
+		}
+
 		$length = strlen( $query );
-		if ( $length < self::QUERY_MIN_LENGTH || $length > self::QUERY_MAX_LENGTH ) {
+		if ( ! isset( $catalog['id'] ) && ( $length < self::QUERY_MIN_LENGTH || $length > self::QUERY_MAX_LENGTH ) ) {
 			return new WP_Error(
 				'invalid_query',
 				sprintf(
@@ -230,6 +252,10 @@ final class Outpost_Media_Lookup_Endpoint {
 			$type_raw = sanitize_key( (string) $request->get_param( 'type' ) );
 			$inner->set_param( 'type', in_array( $type_raw, self::VIDEO_TYPES, true ) ? $type_raw : 'movie' );
 		}
+		foreach ( $catalog as $key => $value ) {
+			$inner->set_param( $key, $value );
+		}
+		$local = self::CATALOG_SOURCE === ( $catalog['source'] ?? '' );
 
 		$response = rest_do_request( $inner );
 		if ( is_wp_error( $response ) ) {
@@ -277,7 +303,11 @@ final class Outpost_Media_Lookup_Endpoint {
 			if ( ! is_array( $row ) ) {
 				continue;
 			}
-			$results[] = self::normalize_row( $row );
+			$normalized = $local ? self::catalog_row( $row ) : self::normalize_row( $row );
+			if ( null === $normalized ) {
+				continue;
+			}
+			$results[] = $normalized;
 			if ( count( $results ) >= self::MAX_RESULTS ) {
 				break;
 			}
@@ -290,7 +320,7 @@ final class Outpost_Media_Lookup_Endpoint {
 	 * Build the success response envelope.
 	 *
 	 * @param string                              $kind          Requested kind.
-	 * @param array<int, array<string, string>>   $results       Normalized rows.
+	 * @param array<int, array<string, mixed>>    $results       Normalized rows.
 	 * @param bool                                $not_configured Provider needs an API key.
 	 * @return WP_REST_Response
 	 */
@@ -302,6 +332,147 @@ final class Outpost_Media_Lookup_Endpoint {
 				'notConfigured' => $not_configured,
 			)
 		);
+	}
+
+	/**
+	 * Validate the catalog parameters a game lookup forwards to Post Kinds.
+	 *
+	 * Returns an empty array, so nothing new is forwarded, unless the request
+	 * carries `source`, `type` or `id`, its kind maps to the `game` category,
+	 * Post Kinds is active and its `/lookup/game` route accepts
+	 * `source=local`. Values are checked against that route's own enums, so
+	 * Outpost never forwards a value Post Kinds would refuse.
+	 *
+	 * @param WP_REST_Request $request Outer lookup request.
+	 * @param string          $kind    Sanitized composer kind.
+	 * @return array<string, string>|WP_Error Parameters to forward, or a 400.
+	 */
+	private static function catalog_params( WP_REST_Request $request, string $kind ) {
+		$source_raw = $request->get_param( 'source' );
+		$type_raw   = $request->get_param( 'type' );
+		$id_raw     = $request->get_param( 'id' );
+		if ( null === $source_raw && null === $type_raw && null === $id_raw ) {
+			return array();
+		}
+		if ( 'game' !== self::category_for_kind( $kind ) || 'active' !== Outpost_Companion_Detector::is_post_kinds_active() ) {
+			return array();
+		}
+
+		$args    = self::pkiw_game_args();
+		$sources = $args['source']['enum'] ?? null;
+		if ( ! is_array( $sources ) || ! in_array( self::CATALOG_SOURCE, $sources, true ) ) {
+			return array();
+		}
+
+		$params = array();
+
+		if ( null !== $source_raw && '' !== $source_raw ) {
+			$source = is_string( $source_raw ) ? sanitize_key( $source_raw ) : '';
+			if ( ! in_array( $source, $sources, true ) ) {
+				return self::invalid_param( 'invalid_source', __( 'Unknown game lookup source.', 'outpost-mobile-publishing' ) );
+			}
+			$params['source'] = $source;
+		}
+
+		if ( null !== $type_raw && '' !== $type_raw ) {
+			$types = $args['type']['enum'] ?? null;
+			$type  = is_string( $type_raw ) ? sanitize_key( $type_raw ) : '';
+			if ( ! is_array( $types ) || ! in_array( $type, $types, true ) ) {
+				return self::invalid_param( 'invalid_type', __( 'Unknown game type.', 'outpost-mobile-publishing' ) );
+			}
+			$params['type'] = $type;
+		}
+
+		if ( null !== $id_raw && '' !== $id_raw && isset( $args['id'] ) ) {
+			$id = ( is_string( $id_raw ) || is_int( $id_raw ) ) ? sanitize_text_field( (string) $id_raw ) : '';
+			// A catalog record is a post ID; a provider ID is a short token.
+			$pattern = self::CATALOG_SOURCE === ( $params['source'] ?? '' )
+				? '/^[1-9][0-9]{0,18}$/'
+				: '/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/';
+			if ( 1 !== preg_match( $pattern, $id ) ) {
+				return self::invalid_param( 'invalid_id', __( 'Invalid game ID.', 'outpost-mobile-publishing' ) );
+			}
+			$params['id'] = $id;
+		}
+
+		return $params;
+	}
+
+	/**
+	 * Build a 400 error for a refused lookup parameter.
+	 *
+	 * @param string $code    Error code.
+	 * @param string $message Translated message.
+	 * @return WP_Error
+	 */
+	private static function invalid_param( string $code, string $message ): WP_Error {
+		return new WP_Error( $code, $message, array( 'status' => 400 ) );
+	}
+
+	/**
+	 * Arguments Post Kinds registered for `GET /lookup/game`, or an empty
+	 * array when the route or the REST server isn't there.
+	 *
+	 * Reads the route table rather than Post Kinds' classes, so the check
+	 * matches what Post Kinds validates the inner request against.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function pkiw_game_args(): array {
+		$server = function_exists( 'rest_get_server' ) ? rest_get_server() : null;
+		if ( ! $server instanceof WP_REST_Server ) {
+			return array();
+		}
+		$routes   = $server->get_routes( self::PKIW_NAMESPACE );
+		$handlers = $routes[ '/' . self::PKIW_NAMESPACE . '/lookup/game' ] ?? null;
+		if ( ! is_array( $handlers ) ) {
+			return array();
+		}
+		foreach ( $handlers as $handler ) {
+			if ( is_array( $handler ) && ! empty( $handler['methods']['GET'] ) && isset( $handler['args'] ) && is_array( $handler['args'] ) ) {
+				return $handler['args'];
+			}
+		}
+		return array();
+	}
+
+	/**
+	 * Label a `source=local` row as a catalog record, or drop it.
+	 *
+	 * Keeps a row only when Post Kinds labeled it `source: local` with a
+	 * Games Collector reference to a positive post ID. Clears `cover` and
+	 * `url`, so no catalog image or catalog URL leaves through the proxy,
+	 * and `external_id`, because a catalog post ID isn't a provider ID.
+	 * `provider` and `provider_id` pass through as Post Kinds sent them.
+	 *
+	 * @param array<string, mixed> $row Post Kinds local row.
+	 * @return array<string, mixed>|null
+	 */
+	private static function catalog_row( array $row ): ?array {
+		$ref = $row['catalog'] ?? null;
+		if ( self::CATALOG_SOURCE !== ( $row['source'] ?? null ) || ! is_array( $ref ) || self::CATALOG_PLUGIN !== ( $ref['plugin'] ?? null ) ) {
+			return null;
+		}
+		$post_id = $ref['post_id'] ?? null;
+		if ( is_string( $post_id ) && 1 === preg_match( '/^[1-9][0-9]{0,18}$/', $post_id ) ) {
+			$post_id = (int) $post_id;
+		}
+		if ( ! is_int( $post_id ) || $post_id < 1 ) {
+			return null;
+		}
+
+		$out                = self::normalize_row( $row );
+		$out['cover']       = '';
+		$out['external_id'] = '';
+		$out['url']         = '';
+		$out['source']      = self::CATALOG_SOURCE;
+		$out['catalog']     = array(
+			'plugin'  => self::CATALOG_PLUGIN,
+			'post_id' => $post_id,
+		);
+		$out['provider']    = self::first_string( $row, array( 'provider' ) );
+		$out['provider_id'] = self::first_string( $row, array( 'provider_id' ) );
+		return $out;
 	}
 
 	/**
