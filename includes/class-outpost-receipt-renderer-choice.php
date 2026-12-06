@@ -18,7 +18,8 @@
  *   - `separate` (default): each plugin prints its own links, as before.
  *   - `outpost`: Outpost's list also carries the copies Daymark would
  *     have printed, each once, and Daymark's line is taken off
- *     `the_content`. Each link names where its copy was recorded.
+ *     `the_content`. Each link names where its copy was recorded. A
+ *     site that turns Outpost's list off keeps Daymark's line.
  *   - `daymark`: Outpost's links join Daymark's list through
  *     `daymark_plugin_copies` (plugin `outpost`), and Outpost leaves out
  *     the links Daymark prints. Daymark only prints on a single Mark in
@@ -101,15 +102,16 @@ final class Outpost_Receipt_Renderer_Choice {
 	}
 
 	/**
-	 * Take Daymark's line off `the_content` under the `outpost` choice,
-	 * and put it back under any other. Runs on every `the_content` call,
-	 * so a changed choice applies to the next call.
+	 * Take Daymark's line off `the_content` under the `outpost` choice
+	 * when Outpost prints its list in this call, and put it back
+	 * otherwise. Runs on every `the_content` call, so a changed choice
+	 * applies to the next call.
 	 *
 	 * @param mixed $content Post content, passed through unchanged.
 	 * @return mixed
 	 */
 	public static function sync_daymark_line( $content ) {
-		if ( self::OUTPOST === self::mode() ) {
+		if ( self::OUTPOST === self::mode() && self::outpost_prints( (int) get_the_ID() ) ) {
 			// Look every time: something may have put Daymark's line back.
 			$found = self::daymark_callback();
 			if ( null !== $found && $found[1] > self::YIELD_PRIORITY ) {
@@ -214,6 +216,27 @@ final class Outpost_Receipt_Renderer_Choice {
 			&& (int) get_the_ID() === $post_id
 			&& '1' === get_post_meta( $post_id, '_daymark_is_mark', true )
 			&& ! Daymark_Syndication_Links::syndication_links_plugin_active();
+	}
+
+	/**
+	 * Whether Outpost's list prints later in this `the_content` call: its
+	 * renderer is hooked after this check, and the
+	 * `outpost_render_syndication_links` filter allows it for the post.
+	 * A site that turns the list off keeps Daymark's line.
+	 *
+	 * @param int $post_id Post id, as the renderer reads it.
+	 */
+	private static function outpost_prints( int $post_id ): bool {
+		$priority = has_filter( 'the_content', array( Outpost_Syndication_Links_Renderer::class, 'append_links' ) );
+		return $post_id > 0
+			&& false !== $priority
+			&& $priority > self::YIELD_PRIORITY
+			&& (bool) apply_filters(
+				'outpost_render_syndication_links',
+				true,
+				$post_id,
+				Outpost_Manual_Share_Syndication_Writeback::get_links( $post_id )
+			);
 	}
 
 	/**
