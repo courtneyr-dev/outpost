@@ -25,6 +25,7 @@ namespace Outpost\Tests\IntegrationDaymark;
 use Daymark_Plugin_Copies;
 use Daymark_Syndication_Links;
 use Outpost_Receipt_Renderer_Choice;
+use Outpost_Syndication_Links_Renderer;
 use WP_HTML_Tag_Processor;
 use WP_UnitTestCase;
 
@@ -112,6 +113,8 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 			'Each plugin prints its own copies, so a copy both recorded is linked twice.'
 		);
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
+		$this->assertSame( 1, $out['hidden'], "Outpost's own list stays hidden, as on main." );
+		$this->assertStringEndsWith( Outpost_Syndication_Links_Renderer::render_for_post( $post_id ), $out['html'] );
 	}
 
 	public function test_outpost_choice_prints_each_copy_once_with_its_sources(): void {
@@ -130,6 +133,40 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 			),
 			array_column( $out['outpost'], 'sources', 'href' )
 		);
+	}
+
+	/**
+	 * Under `outpost`, Daymark's "Also on" line is off, so the list that
+	 * carries its links must be one readers see.
+	 */
+	public function test_outpost_choice_shows_its_list_when_it_holds_daymarks_links(): void {
+		$post_id = $this->make_post();
+		$this->choose( 'outpost' );
+		$out = $this->render_single( $post_id );
+
+		$this->assertSame( 0, $out['daymark_lines'] );
+		$this->assertSame( 1, $out['outpost_lists'] );
+		$this->assertSame(
+			0,
+			$out['hidden'],
+			'No hidden attribute, hiding class, display:none or visually hidden wrapper on the list that carries Daymark\'s links.'
+		);
+
+		$daymark = array();
+		foreach ( Daymark_Syndication_Links::links( $post_id ) as $link ) {
+			$daymark[] = Daymark_Plugin_Copies::url_key( $link['url'] );
+		}
+		sort( $daymark );
+		$this->assertSame( array( self::TOOT, self::TWEET ), $daymark, 'Daymark would print 2 copies.' );
+
+		$printed = array();
+		foreach ( $out['outpost'] as $anchor ) {
+			$key             = Daymark_Plugin_Copies::url_key( $anchor['href'] );
+			$printed[ $key ] = ( $printed[ $key ] ?? 0 ) + 1;
+		}
+		foreach ( $daymark as $key ) {
+			$this->assertSame( 1, $printed[ $key ] ?? 0, "Outpost's visible list links {$key} once." );
+		}
 	}
 
 	public function test_daymark_choice_prints_each_copy_once_in_daymarks_line(): void {
@@ -216,6 +253,8 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
+		$this->assertSame( 1, $out['hidden'] );
+		$this->assertStringEndsWith( Outpost_Syndication_Links_Renderer::render_for_post( $post_id ), $out['html'] );
 	}
 
 	/**
@@ -242,6 +281,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
+		$this->assertSame( 1, $out['hidden'] );
 	}
 
 	public function test_switching_choices_keeps_receipts_and_every_copy_prints(): void {
@@ -298,6 +338,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
+		$this->assertSame( 1, $out['hidden'] );
 	}
 
 	/**
@@ -380,6 +421,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
+		$this->assertSame( 1, $out['hidden'] );
 	}
 
 	/**
@@ -459,7 +501,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 	 * Render a single post through the main query and `the_content`.
 	 *
 	 * @param int $post_id Post id.
-	 * @return array{daymark_lines: int, outpost_lists: int, keys: array<string, int>, outpost: array<int, array{href: string, sources: ?string}>, daymark: array<int, array{href: string, sources: ?string}>}
+	 * @return array{daymark_lines: int, outpost_lists: int, hidden: int, keys: array<string, int>, outpost: array<int, array{href: string, sources: ?string}>, daymark: array<int, array{href: string, sources: ?string}>, html: string}
 	 */
 	private function render_single( int $post_id ): array {
 		$this->go_to( home_url( '/?p=' . $post_id ) );
@@ -474,18 +516,31 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 
 	/**
 	 * @param string $html Rendered content.
-	 * @return array{daymark_lines: int, outpost_lists: int, keys: array<string, int>, outpost: array<int, array{href: string, sources: ?string}>, daymark: array<int, array{href: string, sources: ?string}>}
+	 * @return array{daymark_lines: int, outpost_lists: int, hidden: int, keys: array<string, int>, outpost: array<int, array{href: string, sources: ?string}>, daymark: array<int, array{href: string, sources: ?string}>, html: string}
 	 */
 	private function parse( string $html ): array {
 		$out  = array(
 			'daymark_lines' => 0,
 			'outpost_lists' => 0,
+			'hidden'        => 0,
 			'keys'          => array(),
 			'outpost'       => array(),
 			'daymark'       => array(),
+			'html'          => $html,
 		);
 		$tags = new WP_HTML_Tag_Processor( $html );
 		while ( $tags->next_tag() ) {
+			$style = strtolower( str_replace( ' ', '', (string) $tags->get_attribute( 'style' ) ) );
+			if (
+				null !== $tags->get_attribute( 'hidden' )
+				|| false !== strpos( $style, 'display:none' )
+				|| $tags->has_class( 'hidden' )
+				|| $tags->has_class( 'screen-reader-text' )
+				|| $tags->has_class( 'visually-hidden' )
+				|| $tags->has_class( 'sr-only' )
+			) {
+				++$out['hidden'];
+			}
 			if ( 'P' === $tags->get_tag() && $tags->has_class( 'daymark-syndication-links' ) ) {
 				++$out['daymark_lines'];
 			}
