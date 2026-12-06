@@ -35,6 +35,9 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 	private const TWEET     = 'x:1234567890';
 	private const INSTAGRAM = 'instagram.com/p/abc';
 
+	/** Elements with no closing tag. */
+	private const VOID = array( 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' );
+
 	private const OUTPOST_LINKS = array(
 		array(
 			'platform_id' => 'instagram-feed',
@@ -113,7 +116,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 			'Each plugin prints its own copies, so a copy both recorded is linked twice.'
 		);
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
-		$this->assertSame( 1, $out['hidden'], "Outpost's own list stays hidden, as on main." );
+		$this->assertSame( 1, $out['outpost_hidden'], "Outpost's own list stays hidden, as on main." );
 		$this->assertStringEndsWith( Outpost_Syndication_Links_Renderer::render_for_post( $post_id ), $out['html'] );
 	}
 
@@ -148,8 +151,8 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame(
 			0,
-			$out['hidden'],
-			'No hidden attribute, hiding class, display:none or visually hidden wrapper on the list that carries Daymark\'s links.'
+			$out['outpost_hidden'],
+			'No hidden attribute, hiding class or display:none on the list that carries Daymark\'s links, or on any element around it.'
 		);
 
 		$daymark = array();
@@ -253,7 +256,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
-		$this->assertSame( 1, $out['hidden'] );
+		$this->assertSame( 1, $out['outpost_hidden'] );
 		$this->assertStringEndsWith( Outpost_Syndication_Links_Renderer::render_for_post( $post_id ), $out['html'] );
 	}
 
@@ -281,7 +284,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
-		$this->assertSame( 1, $out['hidden'] );
+		$this->assertSame( 1, $out['outpost_hidden'] );
 	}
 
 	public function test_switching_choices_keeps_receipts_and_every_copy_prints(): void {
@@ -338,7 +341,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
-		$this->assertSame( 1, $out['hidden'] );
+		$this->assertSame( 1, $out['outpost_hidden'] );
 	}
 
 	/**
@@ -421,7 +424,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $out['outpost_lists'] );
 		$this->assertSame( $this->each_once(), $out['keys'] );
 		$this->assertSame( array( null, null, null ), array_column( $out['outpost'], 'sources' ) );
-		$this->assertSame( 1, $out['hidden'] );
+		$this->assertSame( 1, $out['outpost_hidden'] );
 	}
 
 	/**
@@ -501,7 +504,7 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 	 * Render a single post through the main query and `the_content`.
 	 *
 	 * @param int $post_id Post id.
-	 * @return array{daymark_lines: int, outpost_lists: int, hidden: int, keys: array<string, int>, outpost: array<int, array{href: string, sources: ?string}>, daymark: array<int, array{href: string, sources: ?string}>, html: string}
+	 * @return array{daymark_lines: int, outpost_lists: int, outpost_hidden: int, keys: array<string, int>, outpost: array<int, array{href: string, sources: ?string}>, daymark: array<int, array{href: string, sources: ?string}>, html: string}
 	 */
 	private function render_single( int $post_id ): array {
 		$this->go_to( home_url( '/?p=' . $post_id ) );
@@ -516,36 +519,47 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 
 	/**
 	 * @param string $html Rendered content.
-	 * @return array{daymark_lines: int, outpost_lists: int, hidden: int, keys: array<string, int>, outpost: array<int, array{href: string, sources: ?string}>, daymark: array<int, array{href: string, sources: ?string}>, html: string}
+	 * @return array{daymark_lines: int, outpost_lists: int, outpost_hidden: int, keys: array<string, int>, outpost: array<int, array{href: string, sources: ?string}>, daymark: array<int, array{href: string, sources: ?string}>, html: string}
 	 */
 	private function parse( string $html ): array {
 		$out  = array(
-			'daymark_lines' => 0,
-			'outpost_lists' => 0,
-			'hidden'        => 0,
-			'keys'          => array(),
-			'outpost'       => array(),
-			'daymark'       => array(),
-			'html'          => $html,
+			'daymark_lines'  => 0,
+			'outpost_lists'  => 0,
+			'outpost_hidden' => 0,
+			'keys'           => array(),
+			'outpost'        => array(),
+			'daymark'        => array(),
+			'html'           => $html,
 		);
 		$tags = new WP_HTML_Tag_Processor( $html );
-		while ( $tags->next_tag() ) {
-			$style = strtolower( str_replace( ' ', '', (string) $tags->get_attribute( 'style' ) ) );
-			if (
-				null !== $tags->get_attribute( 'hidden' )
-				|| false !== strpos( $style, 'display:none' )
-				|| $tags->has_class( 'hidden' )
-				|| $tags->has_class( 'screen-reader-text' )
-				|| $tags->has_class( 'visually-hidden' )
-				|| $tags->has_class( 'sr-only' )
-			) {
-				++$out['hidden'];
+		// Open elements, each with whether it hides what it holds.
+		$open = array();
+		while ( $tags->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
+			$tag = $tags->get_tag();
+			if ( $tags->is_tag_closer() ) {
+				for ( $i = count( $open ) - 1; $i >= 0; $i-- ) {
+					if ( $tag === $open[ $i ]['tag'] ) {
+						$open = array_slice( $open, 0, $i );
+						break;
+					}
+				}
+				continue;
 			}
-			if ( 'P' === $tags->get_tag() && $tags->has_class( 'daymark-syndication-links' ) ) {
-				++$out['daymark_lines'];
-			}
-			if ( 'DIV' === $tags->get_tag() && $tags->has_class( 'outpost-syndication-links' ) ) {
+			$hides = $this->hides( $tags );
+			if ( 'DIV' === $tag && $tags->has_class( 'outpost-syndication-links' ) ) {
 				++$out['outpost_lists'];
+				if ( $hides || in_array( true, array_column( $open, 'hides' ), true ) ) {
+					++$out['outpost_hidden'];
+				}
+			}
+			if ( ! in_array( $tag, self::VOID, true ) ) {
+				$open[] = array(
+					'tag'   => $tag,
+					'hides' => $hides,
+				);
+			}
+			if ( 'P' === $tag && $tags->has_class( 'daymark-syndication-links' ) ) {
+				++$out['daymark_lines'];
 			}
 			if ( 'A' !== $tags->get_tag() || ! $tags->has_class( 'u-syndication' ) ) {
 				continue;
@@ -563,6 +577,22 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 		}
 		ksort( $out['keys'] );
 		return $out;
+	}
+
+	/**
+	 * Whether an element hides itself and what it holds from readers.
+	 *
+	 * @param WP_HTML_Tag_Processor $tags Processor on an opening tag.
+	 */
+	private function hides( WP_HTML_Tag_Processor $tags ): bool {
+		$style = strtolower( str_replace( ' ', '', (string) $tags->get_attribute( 'style' ) ) );
+		return null !== $tags->get_attribute( 'hidden' )
+			|| false !== strpos( $style, 'display:none' )
+			|| false !== strpos( $style, 'visibility:hidden' )
+			|| (bool) $tags->has_class( 'hidden' )
+			|| (bool) $tags->has_class( 'screen-reader-text' )
+			|| (bool) $tags->has_class( 'visually-hidden' )
+			|| (bool) $tags->has_class( 'sr-only' );
 	}
 
 	private function priority_of( string $class_name, string $method ): ?int {
