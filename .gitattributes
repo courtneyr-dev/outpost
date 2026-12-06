@@ -35,6 +35,7 @@ phpcs.xml.dist export-ignore
 phpstan.neon.dist export-ignore
 phpstan-bootstrap.php export-ignore
 phpunit.xml.dist export-ignore
+phpunit-daymark.xml.dist export-ignore
 composer.json export-ignore
 composer.lock export-ignore
 package.json export-ignore

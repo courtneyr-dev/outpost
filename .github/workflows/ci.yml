@@ -236,6 +236,73 @@ jobs:
         working-directory: tests/mock-server
         run: docker compose down || true
 
+  test-daymark-receipts:
+    name: Daymark receipts (wp-env + Daymark 0.23.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # TASK-OUTPOST-RECEIPTS: real Daymark 0.23.0 and Outpost render one
+    # post's syndication links through `the_content` under each value of
+    # `outpost_receipt_renderer`. Outbound HTTP is refused in the tests.
+    # The bootstrap stops the run when the Daymark checkout is missing.
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Checkout Daymark 0.23.0
+        uses: actions/checkout@v7
+        with:
+          repository: jeffpaul/daymark
+          ref: 2391a7629bee47dba82aab73b530e0ec03e444a0
+          path: daymark
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Set up PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: composer:v2
+          coverage: none
+
+      - run: npm ci --no-audit --no-fund
+
+      - run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Start wp-env
+        run: npm run wp-env:start
+
+      - name: Run the Daymark receipt suite
+        run: >-
+          npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost --
+          vendor/bin/phpunit -c phpunit-daymark.xml.dist --log-junit junit-daymark.xml
+
+      - name: Require the suite to have run its tests
+        # PHPUnit 9 exits 0 when it collects no tests.
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('junit-daymark.xml').getroot().find('testsuite')
+          tests = int(suite.get('tests', 0))
+          bad = sum(int(suite.get(k, 0)) for k in ('failures', 'errors', 'skipped'))
+          print(f'{tests} tests, {bad} failed, errored or skipped')
+          raise SystemExit(0 if tests >= 20 and bad == 0 else 1)
+          PY
+
+      - name: wp-env logs (on failure)
+        if: failure()
+        run: |
+          for project in $(docker ps -a --format '{{.Label "com.docker.compose.project"}}' | sort -u | grep -i wp-env || true); do
+            echo "===== $project ====="
+            docker compose --project-name "$project" logs --tail=300 || true
+          done
+
+      - name: Stop wp-env
+        if: always()
+        run: npm run wp-env:stop || true
+
   minimums:
     name: Read declared minimums
     runs-on: ubuntu-24.04
