@@ -90,6 +90,17 @@ final class Outpost_Bridgy_Publish_Adapter extends Outpost_Companion_Base {
 			if ( ! Outpost_Bridgy_Publish_Settings::is_enabled( $silo->id() ) ) {
 				continue;
 			}
+			/**
+			 * Filters whether an enabled Bridgy Publish chip is offered. The
+			 * Daymark integration hides a chip whose network the site gave
+			 * to a helper Daymark manages, or held.
+			 *
+			 * @param bool   $offered Whether the chip is offered.
+			 * @param string $silo_id Bridgy silo id, such as `mastodon`.
+			 */
+			if ( ! apply_filters( 'outpost_bridgy_publish_silo_offered', true, $silo->silo_id() ) ) {
+				continue;
+			}
 			$out[] = $silo->to_chip();
 		}
 		return $out;

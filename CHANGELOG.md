@@ -7,6 +7,10 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A Daymark settings tab, shown only while Daymark is active, picks the app for each entry point and one sender for each network both apps reach. The admin bar launcher, the installed app and the share target each take Outpost, Daymark or both; Daymark for the share target drops `share_target` from Outpost's manifest, and Daymark for both the install and the share target stops linking the manifest, whose URL still answers. A network where a helper Daymark manages (ATmosphere for Bluesky, Share on Mastodon) meets an enabled Bridgy Publish chip takes Outpost, the helper or hold. On a post published from Outpost with that Bridgy target, Outpost strips the target before the Micropub plugin checks it, or holds the helper through its own control: ATmosphere's `atmosphere_disabled` meta or the `share_on_mastodon_enabled` filter. A post written in Daymark keeps the helpers picked for it there. Every choice starts unset, which keeps today's behavior, and nothing changes without Daymark. New filters: `outpost_pwa_manifest`, `outpost_pwa_installable` and `outpost_bridgy_publish_silo_offered`.
+
 ## [1.0.30] - Unreleased
 
 ### Fixed
