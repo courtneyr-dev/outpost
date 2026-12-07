@@ -988,6 +988,71 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 		expect(saved_session().game).toMatchObject({ url: W2_URL, picked: false, catalog_post_id: null });
 	});
 
+	describe('a library pick whose ID lookup answers late', () => {
+		let release: () => void;
+
+		/** The ID lookup waits for release(); everything else answers at once. */
+		function late_lookup_env(): MediaLookupEnvironment {
+			const fast = lookup_env();
+			return {
+				fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					const body = new URLSearchParams(String(init?.body ?? ''));
+					if (body.get('id')) {
+						await new Promise<void>((resolve) => {
+							release = resolve;
+						});
+					}
+					return fast.fetch(input, init);
+				},
+			};
+		}
+
+		async function mount_late(): Promise<void> {
+			render(
+				<ListenMode
+					token={mock_token}
+					micropubEnv={play_env()}
+					composerConfig={config()}
+					mediaLookupEnv={late_lookup_env()}
+					playSessionEnv={session_env()}
+				/>,
+				root,
+			);
+			variant_radios()
+				.find((r) => r.value === 'play')
+				?.click();
+			await flush();
+		}
+
+		it('does not overwrite a game URL the author typed meanwhile', async () => {
+			await mount_late();
+			await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+			set_value(input_for('outpost-listen-target'), W2_URL);
+			await flush();
+
+			release();
+			await flush(4);
+
+			expect(input_for('outpost-listen-target').value).toBe(W2_URL);
+			await review_and_post();
+			expect(saved_session().game).toMatchObject({ url: W2_URL, picked: false, catalog_post_id: null });
+		});
+
+		it('does not replace a provider game picked meanwhile', async () => {
+			await mount_late();
+			await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			expect(input_for('outpost-listen-target').value).toBe(W2_URL);
+
+			release();
+			await flush(4);
+
+			expect(input_for('outpost-listen-target').value).toBe(W2_URL);
+			await review_and_post();
+			expect(saved_session().game).toMatchObject({ url: W2_URL, picked: true, catalog_post_id: null });
+		});
+	});
+
 	it('offers no library search when the lookup cannot search the library', async () => {
 		await mount_play(config({ comics: false, playSession: true, gameLibrary: false }));
 		expect(root.querySelector('#outpost-listen-library-media-lookup-query')).toBeNull();

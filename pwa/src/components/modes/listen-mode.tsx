@@ -679,6 +679,9 @@ export function ListenMode({
 		catalogPostId: number | null;
 	} | null>(null);
 	const [resolving_game, setResolvingGame] = useState(false);
+	// Bumped by every pick, unlink and typed game URL. A library pick's ID
+	// lookup applies its answer only if nothing changed while it ran.
+	const pick_seq = useRef(0);
 	const [play_date, setPlayDate] = useState('');
 	const [play_minutes, setPlayMinutes] = useState('');
 	const [play_label, setPlayLabel] = useState('');
@@ -861,6 +864,8 @@ export function ListenMode({
 		if (result.cover) setCoverUrl(result.cover);
 		if (result.url) setTargetUrl(result.url);
 		if (play_flow) {
+			pick_seq.current += 1;
+			setResolvingGame(false);
 			setGamePick({ url: (result.url || target_url).trim(), year: result.year, catalogPostId: null });
 		}
 		setStatus({ kind: 'idle' });
@@ -874,6 +879,8 @@ export function ListenMode({
 	const handle_library_select = async (result: MediaLookupResult): Promise<void> => {
 		if (!result.catalog) return;
 		const catalog_post_id = result.catalog.postId;
+		pick_seq.current += 1;
+		const seq = pick_seq.current;
 		if (result.title) setWatchTitle(result.title);
 		setTargetUrl('');
 		setGamePick({ url: '', year: result.year, catalogPostId: catalog_post_id });
@@ -890,7 +897,7 @@ export function ListenMode({
 			};
 			const rows = mediaLookupEnv ? await lookup_media(params, mediaLookupEnv) : await lookup_media(params);
 			const row = rows.find((r) => is_safe_http_url(r.url));
-			if (row) {
+			if (row && seq === pick_seq.current) {
 				setTargetUrl(row.url);
 				if (row.cover && is_safe_http_url(row.cover)) setCoverUrl(row.cover);
 				setGamePick({ url: row.url, year: row.year || result.year, catalogPostId: catalog_post_id });
@@ -898,7 +905,7 @@ export function ListenMode({
 		} catch {
 			// The catalog link stands without a game URL; the review step shows it.
 		} finally {
-			setResolvingGame(false);
+			if (seq === pick_seq.current) setResolvingGame(false);
 		}
 	};
 
@@ -1405,7 +1412,11 @@ export function ListenMode({
 					// Exercise); URL-anchored variants stay type="url".
 					type={config.hasGeocode ? 'text' : 'url'}
 					value={target_url}
-					onInput={(event): void => setTargetUrl((event.target as HTMLInputElement).value)}
+					onInput={(event): void => {
+						pick_seq.current += 1;
+						setResolvingGame(false);
+						setTargetUrl((event.target as HTMLInputElement).value);
+					}}
 					placeholder={
 						config.hasGeocode
 							? 'https://example.com/place/ or geo:29.12,-103.24'
@@ -1458,7 +1469,10 @@ export function ListenMode({
 							<button
 								type="button"
 								class="outpost-button outpost-button--secondary"
-								onClick={(): void => setGamePick(null)}
+								onClick={(): void => {
+									pick_seq.current += 1;
+									setGamePick(null);
+								}}
 								disabled={submitting}
 							>
 								Unlink library copy
