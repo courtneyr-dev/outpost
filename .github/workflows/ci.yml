@@ -485,3 +485,62 @@ jobs:
         if: always()
         working-directory: tests/mock-server
         run: docker compose down || true
+
+  e2e-game-flows:
+    name: Game flows (mobile, PWA, keyboard, screen reader)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # OUT-MOBILE: Playwright runs of the play, add-to-collection and share
+    # flows on wp-env. No other job runs tests/e2e, so this is the smallest
+    # job that puts a browser, the service worker and a screen reader on a
+    # runner. tests/e2e/post-kinds-for-indieweb/ stands in for Post Kinds
+    # with the contract's synthetic fixtures; no request reaches a game
+    # provider (the specs and the double both refuse and record them).
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build the composer from this commit
+        # build/pwa/ is committed, but the runs test this commit's pwa/src.
+        run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Add the Post Kinds double to wp-env
+        run: |
+          cat > .wp-env.override.json <<'JSON'
+          {
+            "plugins": [
+              "https://downloads.wordpress.org/plugin/indieauth.zip",
+              "https://downloads.wordpress.org/plugin/micropub.zip",
+              ".",
+              "./tests/e2e/post-kinds-for-indieweb"
+            ],
+            "config": { "WP_ENVIRONMENT_TYPE": "local" }
+          }
+          JSON
+
+      - name: Start wp-env
+        run: npm run wp-env:start
+
+      - name: Use pretty permalinks
+        run: npx wp-env run cli -- wp rewrite structure '/%postname%/' --hard
+
+      - name: Run the game-flow specs
+        run: npx playwright test tests/e2e/game-flows
+
+      - name: WordPress debug log (on failure)
+        if: failure()
+        run: npx wp-env run cli -- bash -c 'tail -n 200 wp-content/debug.log 2>/dev/null || echo "no debug.log"' || true
+
+      - name: Stop wp-env
+        if: always()
+        run: npm run wp-env:stop || true
