@@ -1248,9 +1248,12 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 		expect(input_for('outpost-play-player-0-name').value).toBe('Fixture Player A');
 		expect(input_for('outpost-listen-target').value).toBe(W1_URL);
 		expect(root.textContent).toMatch(/linked to your library copy/i);
-		// A second submit would post the play twice, so it does nothing.
+		// Submitting again would post the play twice, so it does nothing,
+		// whether or not a review step would come first.
 		submit();
 		await flush(4);
+		submit();
+		await flush(6);
 		expect(posted_bodies).toHaveLength(1);
 
 		session_fails = false;
