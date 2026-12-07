@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-07T00:07:13+00:00\n"
+"POT-Creation-Date: 2026-12-07T00:55:12+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: outpost-mobile-publishing\n"
@@ -1095,64 +1095,68 @@ msgstr ""
 msgid "fired %s ago"
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:142
-#: includes/class-play-session-endpoint.php:155
+#: includes/class-play-session-endpoint.php:144
+#: includes/class-play-session-endpoint.php:157
 msgid "Post Kinds for IndieWeb can’t store play sessions on this site."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:150
+#: includes/class-play-session-endpoint.php:152
 msgid "You can’t add play details to this post."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:168
-#: includes/class-play-session-endpoint.php:253
+#: includes/class-play-session-endpoint.php:172
+#: includes/class-play-session-endpoint.php:264
 msgid "That library record isn’t available. Pick the game again."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:190
+#: includes/class-play-session-endpoint.php:175
+msgid "That library record is a different game from the one this play names. Pick the game again."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:201
 msgid "WordPress didn’t save the play details. Try again."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:219
+#: includes/class-play-session-endpoint.php:230
 msgid "The play details are missing or too long."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:223
+#: includes/class-play-session-endpoint.php:234
 msgid "The play details couldn’t be read."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:231
-#: includes/class-play-session-endpoint.php:249
+#: includes/class-play-session-endpoint.php:242
+#: includes/class-play-session-endpoint.php:260
 msgid "The game details couldn’t be read."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:237
+#: includes/class-play-session-endpoint.php:248
 msgid "Game links must start with http:// or https://."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:244
+#: includes/class-play-session-endpoint.php:255
 msgid "The game title is too long."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:258
-#: includes/class-play-session-endpoint.php:262
+#: includes/class-play-session-endpoint.php:269
+#: includes/class-play-session-endpoint.php:273
 msgid "Enter the date as YYYY-MM-DD."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:267
+#: includes/class-play-session-endpoint.php:278
 msgid "Minutes played must be a whole number from 0 to 10080."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:272
+#: includes/class-play-session-endpoint.php:283
 msgid "The session label is too long."
 msgstr ""
 
-#: includes/class-play-session-endpoint.php:277
+#: includes/class-play-session-endpoint.php:288
 msgid "Each player needs a name as text and a score as text or a number."
 msgstr ""
 
 #. translators: %s: game title.
-#: includes/class-play-session-endpoint.php:399
+#: includes/class-play-session-endpoint.php:450
 #, php-format
 msgid "Cover of %s"
 msgstr ""
