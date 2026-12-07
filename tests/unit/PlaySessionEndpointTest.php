@@ -43,6 +43,7 @@ final class PlaySessionEndpointTest extends \WP_Mock\Tools\TestCase {
 	private const PLAY_ID = 9000501;
 
 	private const C1 = 9000101;
+	private const C2 = 9000102;
 	private const C4 = 9000104;
 
 	private const W1_URL = 'https://boardgamegeek.com/boardgame/9000001';
@@ -432,6 +433,99 @@ final class PlaySessionEndpointTest extends \WP_Mock\Tools\TestCase {
 
 		$this->assert_error( $result, 'invalid_catalog', 400 );
 		$this->assertSame( array(), \WP_REST_Post_Meta_Fields::$writes );
+	}
+
+	/**
+	 * A library record must be a copy of the game the play names. FX-C1 is a
+	 * copy of FX-W1, so it can't stand for FX-W2: the route refuses the pair
+	 * and writes nothing, rather than store an ownership claim for the wrong
+	 * work. Post Kinds' own lookup row supplies the record's ID.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_library_record_for_another_work_is_refused_and_nothing_is_written(): void {
+		$this->load_pkiw();
+		$this->prime();
+
+		$result = Outpost_Play_Session_Endpoint::handle(
+			self::request(
+				array(
+					'game' => array(
+						'url'             => self::W2_URL,
+						'title'           => 'Harbor Lights',
+						'picked'          => true,
+						'catalog_post_id' => self::C1,
+					),
+				)
+			)
+		);
+
+		$this->assert_error( $result, 'outpost_catalog_mismatch', 400 );
+		$this->assertSame( array(), \WP_REST_Post_Meta_Fields::$writes );
+		$this->assertSame( array( 'Harbor Lights' ), \PKIW\Integrations\Games_Collector::$searched );
+	}
+
+	/**
+	 * FX-C2 names no game ID, so it matches only a play that names none
+	 * either (FX-W7 Salt and Ink). Paired with a URL that has an ID, the
+	 * route can't tie the two and refuses.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_library_record_without_an_id_refuses_a_game_that_has_one(): void {
+		$this->load_pkiw();
+		$this->prime();
+
+		$result = Outpost_Play_Session_Endpoint::handle(
+			self::request(
+				array(
+					'game' => array(
+						'url'             => self::W1_URL,
+						'title'           => 'Salt and Ink',
+						'picked'          => true,
+						'catalog_post_id' => self::C2,
+					),
+				)
+			)
+		);
+
+		$this->assert_error( $result, 'outpost_catalog_mismatch', 400 );
+		$this->assertSame( array(), \WP_REST_Post_Meta_Fields::$writes );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_library_record_without_an_id_links_a_game_without_one(): void {
+		$this->load_pkiw();
+		$this->prime();
+
+		$result = Outpost_Play_Session_Endpoint::handle(
+			self::request(
+				array(
+					'game' => array(
+						'title'           => 'Salt and Ink',
+						'picked'          => true,
+						'catalog_post_id' => self::C2,
+					),
+				)
+			)
+		);
+
+		$this->assertInstanceOf( WP_REST_Response::class, $result );
+		$ref = $this->only_write()['_pkiw_game_ref'];
+		$this->assertSame(
+			array(
+				'plugin'  => 'games-collector',
+				'post_id' => self::C2,
+			),
+			$ref['catalog']
+		);
+		$this->assertSame( array(), $ref['ids'] );
+		$this->assertSame( 'selected', $ref['match'] );
 	}
 
 	/**

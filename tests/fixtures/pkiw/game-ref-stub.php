@@ -60,24 +60,61 @@ namespace PKIW\Integrations {
 
 	final class Games_Collector {
 
-		/** Published, password-free records (FX-C1 to FX-C3). FX-C4 to FX-C6 aren't readable. */
-		private const READABLE = array( 9000101, 9000102, 9000103 );
+		/**
+		 * Published, password-free records (FX-C1 to FX-C3), with the title and
+		 * the untyped BGG ID the lookup row carries. FX-C1 and FX-C3 are copies
+		 * of FX-W1 and FX-W2; FX-C2 names no ID. FX-C4 to FX-C6 aren't readable.
+		 */
+		private const READABLE = array(
+			9000101 => array( 'Harbor Lights', '9000001' ),
+			9000102 => array( 'Salt and Ink', '' ),
+			9000103 => array( 'Harbor Lights', '9000002' ),
+		);
 
 		// Every post ID readable_record() received.
 		public static array $asked = array();
 
+		// Every title search() received.
+		public static array $searched = array();
+
 		public static function readable_record( int $post_id ): ?\WP_Post {
 			self::$asked[] = $post_id;
-			if ( ! in_array( $post_id, self::READABLE, true ) ) {
+			if ( ! isset( self::READABLE[ $post_id ] ) ) {
 				return null;
 			}
 			return new \WP_Post(
 				array(
 					'ID'          => $post_id,
+					'post_title'  => self::READABLE[ $post_id ][0],
 					'post_type'   => 'gc_game',
 					'post_status' => 'publish',
 				)
 			);
+		}
+
+		// The lookup rows Post Kinds returns for a title, one per record.
+		public static function search( string $title ): array {
+			self::$searched[] = $title;
+			$rows = array();
+			foreach ( self::READABLE as $post_id => $record ) {
+				if ( $record[0] !== $title ) {
+					continue;
+				}
+				$rows[] = array(
+					'id'          => $post_id,
+					'title'       => $record[0],
+					'year'        => '',
+					'type'        => '',
+					'source'      => 'local',
+					'provider'    => '' === $record[1] ? '' : 'bgg',
+					'provider_id' => $record[1],
+					'catalog'     => array(
+						'plugin'  => 'games-collector',
+						'post_id' => $post_id,
+					),
+				);
+			}
+			return $rows;
 		}
 	}
 }

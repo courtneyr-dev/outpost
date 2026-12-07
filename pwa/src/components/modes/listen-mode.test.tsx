@@ -17,6 +17,20 @@ vi.mock('../../lib/preview', async (importOriginal) => {
 	return { ...mod, fetch_source_preview: vi.fn(mod.fetch_source_preview) };
 });
 
+// OUT-PLAY review: the location picker answers from a fixed place, so no
+// request leaves for the geocoder.
+vi.mock('../../lib/geocode', async (importOriginal) => {
+	const mod = await importOriginal<typeof import('../../lib/geocode')>();
+	return {
+		...mod,
+		geocode: vi.fn(async () => ({
+			results: [{ lat: 47.60621, lon: -122.33207, displayName: 'Fixture Game Cafe', type: 'cafe' }],
+			cached: false,
+			attribution: 'Fixture data',
+		})),
+	};
+});
+
 const mock_token: StoredToken = {
 	accessToken: 'test-token',
 	tokenType: 'Bearer',
@@ -1110,5 +1124,188 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 		expect(root.textContent).not.toContain('Saved for later');
 		expect(root.querySelector('.outpost-error')?.textContent).toMatch(/offline|network|connection/i);
 		expect(session_bodies).toHaveLength(0);
+	});
+	it('the review lists everything Confirm publishes: location, cross-posts and the looked-up cover', async () => {
+		const COVER = 'https://images.example.test/harbor-lights.jpg';
+		const SOCIAL = 'https://social.example.test/@fixture';
+		const env: MicropubEnvironment = {
+			fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+				if (init?.method === 'POST') {
+					posted_bodies.push(String(init.body ?? ''));
+					return new Response('', {
+						status: 201,
+						headers: { Location: 'https://example.test/2026/12/06/play', 'X-Outpost-Post-Id': PLAY_ID },
+					});
+				}
+				if (String(input).includes('q=syndicate-to')) {
+					return new Response(JSON.stringify({ 'syndicate-to': [{ uid: SOCIAL, name: 'Fixture Social' }] }), {
+						status: 200,
+						headers: { 'Content-Type': 'application/json' },
+					});
+				}
+				return new Response('<html></html>', {
+					status: 200,
+					headers: { Link: '<https://example.test/mp>; rel="micropub"' },
+				});
+			},
+		};
+		const covered_lookup: MediaLookupEnvironment = {
+			fetch: async (): Promise<Response> =>
+				new Response(JSON.stringify({ results: [{ ...W2_ROW, cover: COVER }], kind: 'play', notConfigured: false }), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				}),
+		};
+		render(
+			<ListenMode
+				token={mock_token}
+				micropubEnv={env}
+				composerConfig={config()}
+				mediaLookupEnv={covered_lookup}
+				playSessionEnv={session_env()}
+			/>,
+			root,
+		);
+		variant_radios()
+			.find((r) => r.value === 'play')
+			?.click();
+		await flush();
+
+		// A first play finds the Micropub endpoint, which the cross-post list needs.
+		set_value(input_for('outpost-listen-watch-title'), 'Salt and Ink');
+		await flush();
+		await review_and_post();
+		expect(posted_bodies).toHaveLength(1);
+		await flush(4);
+
+		await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+		const place_query = input_for('outpost-listen-geocode-query');
+		set_value(place_query, 'Fixture Game Cafe');
+		await flush();
+		(place_query.parentElement?.querySelector('button') as HTMLButtonElement).click();
+		await flush(3);
+		(root.querySelector('.outpost-geocode-result') as HTMLButtonElement).click();
+		await flush();
+		const cross_post = root.querySelector('.outpost-syndication-picker input[type="checkbox"]') as HTMLInputElement;
+		cross_post.click();
+		await flush();
+
+		submit();
+		await flush(2);
+		const public_text = root.querySelector('.outpost-play-review__public')?.textContent ?? '';
+		expect(public_text).toContain('geo:47.60621,-122.33207');
+		expect(public_text).toContain('Fixture Game Cafe');
+		expect(public_text).toContain(SOCIAL);
+		expect(public_text).toContain(COVER);
+
+		button_named(/^post play$/i)?.click();
+		await flush(8);
+		expect(posted_bodies).toHaveLength(2);
+
+		// Every value Confirm sent to Micropub was in the review list.
+		const not_shown = new Set(['h', 'access_token', 'pkiw-kind', 'mp-cover-image-alt', 'mp-photo-alt']);
+		const posted = new URLSearchParams(posted_bodies[1]);
+		const sent = Array.from(posted.entries()).filter(([key]) => !not_shown.has(key.replace(/\[\]$/, '')));
+		expect(sent.map(([key]) => key)).toEqual(expect.arrayContaining(['location', 'mp-syndicate-to[]']));
+		for (const [, value] of sent) {
+			expect(public_text).toContain(value);
+		}
+	});
+
+	it('keeps the form and sends the same session again when the session save fails', async () => {
+		let session_fails = true;
+		const flaky_session: PlaySessionEnvironment = {
+			fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+				session_bodies.push(new URLSearchParams(String(init?.body ?? '')));
+				return session_fails
+					? new Response(JSON.stringify({ code: 'x', message: 'Server says no.' }), { status: 500 })
+					: new Response(JSON.stringify({ saved: true }), { status: 200 });
+			},
+		};
+		render(
+			<ListenMode
+				token={mock_token}
+				micropubEnv={play_env()}
+				composerConfig={config()}
+				mediaLookupEnv={lookup_env()}
+				playSessionEnv={flaky_session}
+			/>,
+			root,
+		);
+		variant_radios()
+			.find((r) => r.value === 'play')
+			?.click();
+		await flush();
+		await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+		await add_player(0, 'Fixture Player A', '12');
+
+		await review_and_post();
+
+		expect(posted_bodies).toHaveLength(1);
+		expect(session_bodies).toHaveLength(1);
+		expect(root.textContent).toMatch(/session details didn’t save/);
+		// The form keeps the players and the library link.
+		expect(input_for('outpost-play-player-0-name').value).toBe('Fixture Player A');
+		expect(input_for('outpost-listen-target').value).toBe(W1_URL);
+		expect(root.textContent).toMatch(/linked to your library copy/i);
+		// A second submit would post the play twice, so it does nothing.
+		submit();
+		await flush(4);
+		expect(posted_bodies).toHaveLength(1);
+
+		session_fails = false;
+		button_named(/save session details again/i)?.click();
+		await flush(4);
+
+		expect(posted_bodies).toHaveLength(1);
+		expect(session_bodies).toHaveLength(2);
+		expect(session_bodies[1]!.get('id')).toBe(PLAY_ID);
+		expect(session_bodies[1]!.get('session')).toBe(session_bodies[0]!.get('session'));
+		expect(JSON.parse(session_bodies[1]!.get('session') ?? '{}').game).toMatchObject({ catalog_post_id: 9000101 });
+		expect(root.textContent).not.toMatch(/didn’t save/);
+		expect(button_named(/save session details again/i)).toBeUndefined();
+		expect(root.querySelector('#outpost-play-player-0-name')).toBeNull();
+	});
+
+	it('keeps the form when the site names no post, with no retry to send', async () => {
+		render(
+			<ListenMode
+				token={mock_token}
+				micropubEnv={make_env()}
+				composerConfig={config()}
+				mediaLookupEnv={lookup_env()}
+				playSessionEnv={session_env()}
+			/>,
+			root,
+		);
+		variant_radios()
+			.find((r) => r.value === 'play')
+			?.click();
+		await flush();
+		set_value(input_for('outpost-listen-watch-title'), 'Salt and Ink');
+		await flush();
+		await add_player(0, 'Fixture Player A', '12');
+
+		await review_and_post();
+
+		expect(session_bodies).toHaveLength(0);
+		expect(input_for('outpost-play-player-0-name').value).toBe('Fixture Player A');
+		expect(button_named(/save session details again/i)).toBeUndefined();
+		button_named(/discard session details/i)?.click();
+		await flush();
+		expect(root.querySelector('#outpost-play-player-0-name')).toBeNull();
+		expect(input_for('outpost-listen-watch-title').value).toBe('');
+	});
+
+	it('says the result is unknown when the connection drops after the play was sent', async () => {
+		await mount_play(config(), true);
+		set_value(input_for('outpost-listen-watch-title'), 'Salt and Ink');
+		await flush();
+
+		await review_and_post();
+
+		const error = root.querySelector('.outpost-error')?.textContent ?? '';
+		expect(error).toMatch(/can’t tell whether the play posted/);
+		expect(error).not.toMatch(/wasn’t posted/);
 	});
 });
