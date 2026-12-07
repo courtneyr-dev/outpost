@@ -8,6 +8,7 @@ import {
 	game_lookup,
 	guard_requests,
 	launch_installed,
+	library_lookup,
 	literal,
 	published_post,
 	reset_server_state,
@@ -62,6 +63,30 @@ async function post_play(page: Page): Promise<void> {
 	await tab_to(page, review.getByRole('button', { name: 'Post play' }));
 	await page.keyboard.press('Enter');
 }
+
+test('keyboard: play (FX-A1) of an owned game, picked from the library', async ({ page }) => {
+	await open_play(page);
+	const library = library_lookup(page);
+	await type_into(page, library.input, FX.W1.title);
+	await page.keyboard.press('Enter');
+	await press_on(page, new RegExp(`In your library · BGG ${FX.W1.id}$`));
+	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
+	expect_lookups_answered(guards);
+	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W1.url);
+
+	await type_into(page, page.getByLabel('Minutes played'), '50');
+	await post_play(page);
+
+	const post = await published_post(page);
+	expect(post.kinds).toEqual(['play']);
+	expect(post.game_ref).toMatchObject({
+		ids: [{ provider: 'bgg', type: 'boardgame', id: FX.W1.id }],
+		catalog: { plugin: 'games-collector', post_id: FX.C1 },
+		match: 'selected',
+	});
+	expect(Number(post.minutes)).toBe(50);
+	expect(writer_state().calls, 'A play of an owned game writes nothing to the catalog.').toEqual([]);
+});
 
 test('keyboard: play (FX-A2) picked from the game lookup', async ({ page }) => {
 	await open_play(page);
