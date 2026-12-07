@@ -34,11 +34,11 @@ Outpost has no BoardGameGeek token of its own. Every game lookup goes through Po
 1. Open the **Doing** tab and switch to **Play** (or **Game**).
 2. Pick the game one of three ways:
    - **Search my library** lists games in your catalog. Picking one says "Linked to your library copy. The post will show you own this game." **Unlink library copy** removes the link.
-   - **Look it up** searches BoardGameGeek and RAWG. A play picked this way names the game and makes no claim that you own it.
+   - **Look it up** searches BoardGameGeek and RAWG. A play picked this way names the game and makes no claim that you own it. Two known lookup gaps: BoardGameGeek search labels an expansion as a board game, so a picked expansion is saved as `bgg:boardgame`, and RAWG's cache can return the answer for a different RAWG search. Both are tracked follow-ups in Post Kinds.
    - Paste the game's BoardGameGeek, RPGGeek or RAWG address.
 3. Fill in **Session (optional)**: **Date played**, **Minutes played**, **Session label** and, with **Add player**, each player's name and score.
-4. Check **Review before posting**. It lists what **Goes public** and what **Stays private**. Select **Edit** to go back.
-5. Select **Post play**.
+4. Select **Post play**. The composer opens the review, headed **Review before posting**, which lists what **Goes public** and what **Stays private**. Select **Edit** to change something.
+5. Select **Post play** again to post.
 
 Players and scores stay private: only people who can edit the post see them. Outpost sends them in a second request after the post is created, never in the Micropub post itself. If that second request fails, the composer keeps your players and library link and offers **Save session details again**, which resends the session as it was when you confirmed.
 
@@ -56,7 +56,7 @@ With Games Collector active, **Add to collection** shows above the review step a
 
 Review and publish the draft in Games Collector. For a BoardGameGeek game, Post Kinds fills the player range, age and play time from its own BoardGameGeek lookup. If that lookup fails, nothing is written and the panel says why.
 
-If your catalog already has a record with the same BoardGameGeek ID, nothing is written. You get **Link to the existing record** first. To own two copies, add the game again and select **Confirm new copy**.
+If your catalog already has a record with the same BoardGameGeek ID, nothing is written. You get **Link to the existing record** first. A match also tells you the record's post ID when that record is private; see [Post Kinds privacy and syndication](https://courtneyr-dev.github.io/post-kinds-for-indieweb/games-collector/#privacy-and-syndication). To own two copies, add the game again and select **Confirm new copy**.
 
 Offline, confirming saves the request: "Saved. “*title*” will be added when you're back online." A double tap, a retry or an offline replay sends the same request, so you get one draft.
 
@@ -64,6 +64,7 @@ Known gaps:
 
 - A game without a BoardGameGeek ID (RPGGeek, RAWG or Steam) has no duplicate check, so a second tab, or a title edit before you confirm, can make a second draft.
 - **Link to the existing record** fails while that record is a draft, because Post Kinds links only published records. Publish it in Games Collector, then link.
+- The two **Look it up** gaps carry over: an expansion picked from BoardGameGeek search goes to Post Kinds labeled as a board game, and a RAWG pick can carry another search's cached details into the draft's title. Check the draft before you publish it.
 
 ## Save a wish or acquisition from a game page
 
@@ -84,7 +85,7 @@ Known gaps:
 - **Add to collection** remembers one request ID per game in your browser's session storage, so a reload reuses it. Closing the tab clears it.
 - Queued collection requests wait in the offline queue with your other queued posts; see [Privacy and data](/outpost/privacy-and-data/).
 
-What visitors and feeds see of a game is decided by Post Kinds. Read [Post Kinds privacy and syndication](https://courtneyr-dev.github.io/post-kinds-for-indieweb/games-collector/#privacy-and-syndication).
+Post Kinds decides what visitors and feeds see of a game. Read [Post Kinds privacy and syndication](https://courtneyr-dev.github.io/post-kinds-for-indieweb/games-collector/#privacy-and-syndication).
 
 ## Turn off or remove
 
@@ -100,7 +101,7 @@ Every route needs a sign-in token with a composer scope (or a cookie session wit
 ### POST /wp-json/outpost/v1/play-session
 
 - Body: `id` (the post) and `session`: JSON with `game` (`url`, `title`, `year`, `cover_url`, `picked`, `catalog_post_id`), `date`, `minutes`, `label`, `players`.
-- Answers: `saved`, `match`, `catalog`. Errors: 400 `invalid_session`, `invalid_catalog`, `outpost_catalog_mismatch`; 403 `outpost_play_unavailable`; 501 `outpost_play_session_unsupported`.
+- Answers: `saved`, `match`, `catalog`. Errors: 400 `invalid_session`, `invalid_catalog`, `outpost_catalog_mismatch`; 403 `outpost_play_unavailable`; 500 `outpost_play_session_failed`; 501 `outpost_play_session_unsupported`.
 
 ### POST /wp-json/outpost/v1/collection/status
 
@@ -110,7 +111,7 @@ Every route needs a sign-in token with a composer scope (or a cookie session wit
 ### POST /wp-json/outpost/v1/collection
 
 - Body: `client_uuid`, `title`, `game_ref`, optional `facts`, `new_copy`.
-- Answers: 201 `created`, 200 `existing` or 200 `match`. Errors: 400 `invalid_client_uuid`, `invalid_game_ref`, `invalid_facts`; 502 `collection_facts_unavailable`; 501 `post_kinds_inactive`; the writer's 409 and 403 codes unchanged.
+- Answers: 201 `created`, 200 `existing` or 200 `match`. Errors: 400 `invalid_client_uuid`, `invalid_game_ref`, `invalid_facts`; 502 `collection_facts_unavailable` or `catalog_writer_error` (a writer reply in an unexpected shape); 501 `post_kinds_inactive`; the writer's 409 and 403 codes unchanged.
 
 ### POST /wp-json/outpost/v1/lookup
 
