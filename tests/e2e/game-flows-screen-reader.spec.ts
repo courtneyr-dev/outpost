@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
 	FX,
-	collect_status,
 	expect_lookups_answered,
 	expect_no_provider_requests,
 	guard_requests,
@@ -79,6 +78,11 @@ async function open_play(page: Page): Promise<void> {
 	await expect(page.getByRole('radio', { name: 'Play' })).toBeChecked();
 }
 
+// The reader's name code (dom-accessibility-api, bundled) trims each child's
+// text and joins inline children with no space, so it announces a result as
+// "Harbor Lights(1998)"; Chrome names it "Harbor Lights (1998)". The year
+// patterns take either.
+
 /** Type a title into a lookup field, then press the "Look it up" button that follows it. */
 async function look_up(page: Page, field: RegExp, text: string, input: string): Promise<void> {
 	await fill(page, field, text);
@@ -100,7 +104,7 @@ test('screen reader: play (FX-A2) picked from the game lookup', async ({ page })
 	await open_play(page);
 
 	await look_up(page, /^searchbox, Look up a game\b/, FX.W1.title, '#outpost-listen-play-media-lookup-query');
-	await activate(page, /^button, Harbor Lights \(1998\)/);
+	await activate(page, /^button, Harbor Lights ?\(1998\)/);
 	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W1.url);
 
 	await fill(page, /^spinbutton, Minutes played\b/, '25');
@@ -122,6 +126,7 @@ test('screen reader: add to collection (FX-K1, online) after a lookup pick', asy
 	await activate(page, new RegExp(`^button, ${literal(FX.W4.title)}`));
 	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W4.url);
 
+	await expect(page.getByRole('button', { name: 'Add to collection' }), 'The collection gate check has answered.').toBeVisible();
 	await activate(page, spoken('button', 'Add to collection'));
 	await heard(page, `Add “${FX.W4.title}” to your collection as a draft?`);
 	await activate(page, spoken('button', 'Confirm'));
@@ -135,12 +140,14 @@ test('screen reader: link to the existing record (FX-K2)', async ({ page }) => {
 	await open_play(page);
 
 	await look_up(page, /^searchbox, Look up a game\b/, FX.W2.title, '#outpost-listen-play-media-lookup-query');
-	await activate(page, new RegExp(`^button, ${literal(FX.W2.title)} \\(2021\\)`));
+	await activate(page, new RegExp(`^button, ${literal(FX.W2.title)} ?\\(2021\\)`));
+	await expect(page.getByRole('button', { name: 'Add to collection' }), 'The collection gate check has answered.').toBeVisible();
 	await activate(page, spoken('button', 'Add to collection'));
 	await activate(page, spoken('button', 'Confirm'));
 	await heard(page, `is already in your collection as record ${String(FX.C3)}. Nothing was added.`);
+	const answered = page.waitForResponse((r) => r.url().includes('outpost/v1/lookup'));
 	await activate(page, spoken('button', 'Link to the existing record'));
-	await expect(collect_status(page).or(page.getByText('Linked to your library copy.'))).toBeVisible();
+	await answered;
 	expect_lookups_answered(guards);
 	await heard(page, 'Linked to your library copy.');
 

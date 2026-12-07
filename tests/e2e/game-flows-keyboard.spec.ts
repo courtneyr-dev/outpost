@@ -118,8 +118,9 @@ test('keyboard: link to the existing record (FX-K2)', async ({ page }) => {
 	await press_on(page, 'Add to collection');
 	await press_on(page, 'Confirm');
 	await expect(collect_status(page)).toContainText(`record ${String(FX.C3)}. Nothing was added.`);
+	const answered = page.waitForResponse((r) => r.url().includes('outpost/v1/lookup'));
 	await press_on(page, 'Link to the existing record');
-	await expect(collect_status(page).or(page.getByText('Linked to your library copy.'))).toBeVisible();
+	await answered;
 	expect_lookups_answered(guards);
 	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
 

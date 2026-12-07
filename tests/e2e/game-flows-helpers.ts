@@ -400,8 +400,11 @@ export async function sr_move_to(page: Page, pattern: RegExp, max = 800): Promis
 				phrase = await v.lastSpokenPhrase();
 				if (re.test(phrase)) return phrase;
 			}
-			const log = (await (v as unknown as { spokenPhraseLog: () => Promise<string[]> }).spokenPhraseLog()).slice(-25);
-			throw new Error(`The screen reader never reached /${source}/ in ${String(max)} moves. Last phrases: ${log.join(' | ')}`);
+			const all = await (v as unknown as { spokenPhraseLog: () => Promise<string[]> }).spokenPhraseLog();
+			const buttons = [...new Set(all.filter((p) => p.startsWith('button, ')))].slice(-40);
+			throw new Error(
+				`The screen reader never reached /${source}/ in ${String(max)} moves. Last phrases: ${all.slice(-25).join(' | ')}. Buttons heard: ${buttons.join(' | ')}`,
+			);
 		},
 		{ source: pattern.source, flags: pattern.flags, max },
 	);
