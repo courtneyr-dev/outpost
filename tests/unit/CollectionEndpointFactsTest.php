@@ -5,8 +5,10 @@
  * OUT-COLLECT-MOUNT acceptance 2: the facts Post Kinds can read come from
  * Post Kinds, not from Outpost's lookup proxy (which keeps only title,
  * cover, creator, year, ID and URL), and override any the caller sends.
- * A fact Post Kinds doesn't read (age, a time range) passes through from
- * the caller; the composer sends none. The endpoint reads the reference's
+ * Once Post Kinds answers for a BGG ID, the caller's age and play time are
+ * dropped, so a value Post Kinds answered 0 for stays empty (outpost #394
+ * R1 P3-2). A game without a BGG ID keeps the caller's facts; the composer
+ * sends none. The endpoint reads the reference's
  * BoardGameGeek board game or expansion ID, the types the writer accepts,
  * through Post Kinds' `Game_Ref::normalize_id()` and asks Post Kinds' own
  * `/lookup/game` route for it through `rest_do_request()`.
@@ -15,7 +17,9 @@
  * writer) and `tests/fixtures/pkiw/game-ref-stub.php` (the normalizer).
  * `rest_do_request` answers the way Post Kinds `1881cd28`'s BoardGameGeek
  * lookup does: `normalize_result()` returns `min_players`, `max_players` and
- * `play_time` (BoardGameGeek's `playingtime`), and no age.
+ * `play_time` (BoardGameGeek's `playingtime`), and no age. Post Kinds 1.11
+ * (post-kinds #657) adds `min_age`, `min_play_time` and `max_play_time`; the
+ * age and time tests answer with those.
  *
  * Fixtures (Games Collector contract §9, synthetic IDs from 9000001):
  *
@@ -160,7 +164,7 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 		);
 	}
 
-	public function test_post_kinds_values_win_over_client_facts_and_other_client_facts_stay(): void {
+	public function test_post_kinds_values_win_over_client_facts_and_the_clients_age_is_dropped(): void {
 		$this->pkiw_answers( new WP_REST_Response( self::fx_w2_row(), 200 ) );
 
 		Outpost_Collection_Endpoint::handle_request(
@@ -178,12 +182,261 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 		$this->assertSame(
 			array(
 				'min_players' => 1,
-				'age'         => 12,
 				'max_players' => 5,
 				'min_time'    => 90,
 			),
 			Games_Collector_Writer::$calls[0]['facts']
 		);
+	}
+
+	/**
+	 * Post Kinds answered 0 for a value, and the caller sent one. The
+	 * caller's age and play time never reach the writer once Post Kinds has
+	 * answered, so BGG 45/0 can't become `45-30`.
+	 *
+	 * @return array<string, array{0: array<string, int>, 1: array<string, string>, 2: array<string, int>}>
+	 */
+	public function client_age_and_time_rows(): array {
+		return array(
+			'BGG 45/0, client maximum 30'              => array(
+				array(
+					'min_age'       => 10,
+					'min_play_time' => 45,
+					'max_play_time' => 0,
+					'play_time'     => 0,
+				),
+				array( 'max_time' => '30' ),
+				array(
+					'age'      => 10,
+					'min_time' => 45,
+				),
+			),
+			'BGG 0/0, playing time 60, client max 120' => array(
+				array(
+					'min_age'       => 10,
+					'min_play_time' => 0,
+					'max_play_time' => 0,
+					'play_time'     => 60,
+				),
+				array( 'max_time' => '120' ),
+				array(
+					'age'      => 10,
+					'min_time' => 60,
+				),
+			),
+			'BGG age 0, client age 12'                 => array(
+				array(
+					'min_age'       => 0,
+					'min_play_time' => 45,
+					'max_play_time' => 60,
+					'play_time'     => 60,
+				),
+				array( 'age' => '12' ),
+				array(
+					'min_time' => 45,
+					'max_time' => 60,
+				),
+			),
+			'everything 0, client age and time'        => array(
+				array(
+					'min_age'       => 0,
+					'min_play_time' => 0,
+					'max_play_time' => 0,
+					'play_time'     => 0,
+				),
+				array(
+					'age'      => '12',
+					'min_time' => '30',
+					'max_time' => '60',
+				),
+				array(),
+			),
+		);
+	}
+
+	/**
+	 * @dataProvider client_age_and_time_rows
+	 * @param array<string, int>    $values   Age and time fields in Post Kinds' answer.
+	 * @param array<string, string> $client   Facts the caller sends.
+	 * @param array<string, int>    $expected Facts the writer gets.
+	 */
+	public function test_a_bgg_lookup_drops_the_clients_age_and_time( array $values, array $client, array $expected ): void {
+		$row = array_merge(
+			self::fx_w2_row(),
+			array(
+				'min_players' => 0,
+				'max_players' => 0,
+			),
+			$values
+		);
+		$this->pkiw_answers( new WP_REST_Response( $row, 200 ) );
+
+		Outpost_Collection_Endpoint::handle_request( self::request( self::W2_URL, array( 'facts' => $client ) ) );
+
+		$this->assertSame( $expected, Games_Collector_Writer::$calls[0]['facts'] );
+	}
+
+	/**
+	 * FX-W1 and FX-W2 as Post Kinds 1.11 (post-kinds #657) answers them,
+	 * with `min_age`, `min_play_time` and `max_play_time`.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: array<string, int>}>
+	 */
+	public function age_and_time_rows(): array {
+		$w1 = array(
+			'id'            => '9000001',
+			'title'         => 'Harbor Lights',
+			'min_players'   => 2,
+			'max_players'   => 4,
+			'play_time'     => 50,
+			'min_age'       => 10,
+			'min_play_time' => 45,
+			'max_play_time' => 60,
+			'source'        => 'bgg',
+		);
+		$w2 = array_merge(
+			self::fx_w2_row(),
+			array(
+				'min_age'       => 12,
+				'min_play_time' => 90,
+				'max_play_time' => 90,
+			)
+		);
+		return array(
+			'FX-W1 45-60 range' => array(
+				$w1,
+				array(
+					'min_players' => 2,
+					'max_players' => 4,
+					'age'         => 10,
+					'min_time'    => 45,
+					'max_time'    => 60,
+				),
+			),
+			'FX-W2 90 single'   => array(
+				$w2,
+				array(
+					'min_players' => 1,
+					'max_players' => 5,
+					'age'         => 12,
+					'min_time'    => 90,
+					'max_time'    => 90,
+				),
+			),
+		);
+	}
+
+	/**
+	 * The writer gets `age`, `min_time` and `max_time` from Post Kinds, and
+	 * builds `_gc_age` and `_gc_time` from them the way Games Collector
+	 * 2.0.0's importer does (`45-60`, `90`). `play_time` (50 for FX-W1)
+	 * isn't used when the range is there.
+	 *
+	 * @dataProvider age_and_time_rows
+	 * @param array<string, mixed> $row      Post Kinds' answer.
+	 * @param array<string, int>   $expected Facts the writer gets.
+	 */
+	public function test_minimum_age_and_play_time_range_come_from_post_kinds( array $row, array $expected ): void {
+		$this->pkiw_answers( new WP_REST_Response( $row, 200 ) );
+		$request = self::request( self::W2_URL );
+		$request->set_param( 'game_ref', (string) wp_json_encode( array( 'ids' => array( 'https://boardgamegeek.com/boardgame/' . $row['id'] ) ) ) );
+
+		$result = Outpost_Collection_Endpoint::handle_request( $request );
+
+		$this->assertInstanceOf( WP_REST_Response::class, $result );
+		$this->assertSame( $row['id'], $this->dispatched[0]->get_param( 'id' ) );
+		$this->assertSame( $expected, Games_Collector_Writer::$calls[0]['facts'] );
+	}
+
+	/**
+	 * A zero or missing value. The writer writes `_gc_time` only when
+	 * `min_time` is above 0 and `_gc_age` only when `age` is, so it can't
+	 * store the importer's `0-60`, `45-0` or `0`. Outpost uses the range when
+	 * the minimum is above 0 and otherwise keeps #392's `play_time` value.
+	 *
+	 * @return array<string, array{0: array<string, int>, 1: array<string, int>}>
+	 */
+	public function zero_age_and_time_rows(): array {
+		return array(
+			'minimum 0, maximum 60'    => array(
+				array(
+					'min_age'       => 10,
+					'min_play_time' => 0,
+					'max_play_time' => 60,
+					'play_time'     => 50,
+				),
+				array(
+					'age'      => 10,
+					'min_time' => 50,
+				),
+			),
+			'minimum 45, maximum 0'    => array(
+				array(
+					'min_age'       => 10,
+					'min_play_time' => 45,
+					'max_play_time' => 0,
+					'play_time'     => 0,
+				),
+				array(
+					'age'      => 10,
+					'min_time' => 45,
+				),
+			),
+			'range 0, playing time 30' => array(
+				array(
+					'min_age'       => 10,
+					'min_play_time' => 0,
+					'max_play_time' => 0,
+					'play_time'     => 30,
+				),
+				array(
+					'age'      => 10,
+					'min_time' => 30,
+				),
+			),
+			'age 0'                    => array(
+				array(
+					'min_age'       => 0,
+					'min_play_time' => 45,
+					'max_play_time' => 60,
+					'play_time'     => 60,
+				),
+				array(
+					'min_time' => 45,
+					'max_time' => 60,
+				),
+			),
+			'everything 0'             => array(
+				array(
+					'min_age'       => 0,
+					'min_play_time' => 0,
+					'max_play_time' => 0,
+					'play_time'     => 0,
+				),
+				array(),
+			),
+		);
+	}
+
+	/**
+	 * @dataProvider zero_age_and_time_rows
+	 * @param array<string, int> $values   Age and time fields in Post Kinds' answer.
+	 * @param array<string, int> $expected Age and time facts the writer gets.
+	 */
+	public function test_a_zero_age_or_time_is_left_out( array $values, array $expected ): void {
+		$row = array_merge(
+			self::fx_w2_row(),
+			array(
+				'min_players' => 0,
+				'max_players' => 0,
+			),
+			$values
+		);
+		$this->pkiw_answers( new WP_REST_Response( $row, 200 ) );
+
+		Outpost_Collection_Endpoint::handle_request( self::request( self::W2_URL ) );
+
+		$this->assertSame( $expected, Games_Collector_Writer::$calls[0]['facts'] );
 	}
 
 	public function test_values_that_are_not_whole_numbers_above_zero_are_left_out(): void {
@@ -236,6 +489,33 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 
 		$this->assertInstanceOf( WP_REST_Response::class, $result );
 		$this->assertSame( array(), Games_Collector_Writer::$calls[0]['facts'] );
+	}
+
+	public function test_a_game_without_a_bgg_id_keeps_the_clients_age_and_time(): void {
+		WP_Mock::userFunction( 'rest_do_request' )->never();
+
+		Outpost_Collection_Endpoint::handle_request(
+			self::request(
+				self::W5_URL,
+				array(
+					'title' => 'Lantern Wardens Core Rulebook',
+					'facts' => array(
+						'age'      => '12',
+						'min_time' => '30',
+						'max_time' => '60',
+					),
+				)
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'age'      => 12,
+				'min_time' => 30,
+				'max_time' => 60,
+			),
+			Games_Collector_Writer::$calls[0]['facts']
+		);
 	}
 
 	public function test_a_bgg_version_url_is_not_looked_up_because_the_writer_reads_no_id_from_it(): void {

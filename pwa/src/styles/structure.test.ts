@@ -125,3 +125,13 @@ describe('selected mode button', () => {
 		expect(selected.length).toBeGreaterThan(0);
 	});
 });
+
+describe('the play review fits a phone (WCAG 1.4.10 Reflow)', () => {
+	// The review lists what the author entered, whole game URLs included.
+	// "https://boardgamegeek.com/boardgame/9000001/harbor-lights" has no break
+	// point before its last hyphen and ran to 540 px on a 412 px screen.
+	it('lets a long value in either review list break anywhere', () => {
+		const rules = rules_for('.outpost-play-review li').join('\n');
+		expect(rules).toMatch(/overflow-wrap:\s*anywhere/);
+	});
+});

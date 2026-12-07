@@ -773,12 +773,25 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 		};
 	}
 
-	/** The lookup proxy: library rows for source=local, the typed row for an ID, provider rows otherwise. */
+	/** What WordPress answers when a required route argument is absent. */
+	function missing_q(): Response {
+		return new Response(
+			JSON.stringify({ code: 'rest_missing_callback_param', message: 'Missing parameter(s): q', data: { status: 400, params: ['q'] } }),
+			{ status: 400, headers: { 'Content-Type': 'application/json' } },
+		);
+	}
+
+	/**
+	 * The lookup proxy: library rows for source=local, the typed row for an ID,
+	 * provider rows otherwise. Like the real route, it refuses a body with no
+	 * `q` (registered `required`), even for an ID lookup.
+	 */
 	function lookup_env(): MediaLookupEnvironment {
 		return {
 			fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 				const body = new URLSearchParams(String(init?.body ?? ''));
 				lookup_bodies.push(body);
+				if (!body.has('q')) return missing_q();
 				const rows =
 					body.get('source') === 'local'
 						? [C1_ROW, C3_ROW]
@@ -1003,6 +1016,99 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 		await review_and_post();
 
 		expect(saved_session().game).toMatchObject({ url: W2_URL, picked: false, catalog_post_id: null });
+	});
+
+	it('FX-A1: the library pick asks for the game by ID with the empty q the route requires', async () => {
+		await mount_play();
+		await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+
+		const id_lookup = lookup_bodies.find((b) => b.has('id'));
+		expect(id_lookup?.get('source')).toBe('bgg');
+		expect(id_lookup?.get('id')).toBe('9000001');
+		expect(id_lookup?.has('q')).toBe(true);
+		expect(id_lookup?.get('q')).toBe('');
+		expect(root.textContent).toMatch(/linked to your library copy/i);
+	});
+
+	describe('a library pick that can’t find its game links nothing', () => {
+		/** Library rows answer; the ID lookup gets `answer`. */
+		function failing_id_env(answer: () => Promise<Response>): MediaLookupEnvironment {
+			const ok = lookup_env();
+			return {
+				fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					const body = new URLSearchParams(String(init?.body ?? ''));
+					if (body.get('id')) {
+						lookup_bodies.push(body);
+						return answer();
+					}
+					return ok.fetch(input, init);
+				},
+			};
+		}
+
+		async function mount_with(lookup: MediaLookupEnvironment): Promise<void> {
+			render(
+				<ListenMode
+					token={mock_token}
+					micropubEnv={play_env()}
+					composerConfig={config()}
+					mediaLookupEnv={lookup}
+					playSessionEnv={session_env()}
+				/>,
+				root,
+			);
+			variant_radios()
+				.find((r) => r.value === 'play')
+				?.click();
+			await flush();
+		}
+
+		function expect_not_linked(): void {
+			expect(root.textContent).not.toMatch(/linked to your library copy/i);
+			expect(root.textContent).toMatch(/Nothing was linked\./);
+			expect(input_for('outpost-listen-target').value).toBe('');
+			expect(button_named(/unlink library copy/i)).toBeUndefined();
+		}
+
+		it.each([
+			['refused for a missing q (400)', async (): Promise<Response> => missing_q()],
+			['a server error (500)', async (): Promise<Response> => new Response('{}', { status: 500 })],
+			['no row with a game URL', async (): Promise<Response> =>
+				new Response(JSON.stringify({ results: [{ ...W1_ROW, url: '' }], kind: 'play', notConfigured: false }), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				})],
+			['a network failure', async (): Promise<Response> => {
+				throw new TypeError('Failed to fetch');
+			}],
+		])('when the ID lookup ends in %s', async (_name, answer) => {
+			await mount_with(failing_id_env(answer));
+			await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+			expect_not_linked();
+
+			// The review step lists no library copy either.
+			set_value(input_for('outpost-listen-target'), W1_URL);
+			await flush();
+			submit();
+			await flush(2);
+			expect(review()?.textContent ?? '').not.toMatch(/your library/i);
+		});
+
+		it('when the library row names no provider ID', async () => {
+			const no_id_env: MediaLookupEnvironment = {
+				fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					lookup_bodies.push(new URLSearchParams(String(init?.body ?? '')));
+					return new Response(
+						JSON.stringify({ results: [{ ...C1_ROW, provider: '', provider_id: '' }], kind: 'play', notConfigured: false }),
+						{ status: 200, headers: { 'Content-Type': 'application/json' } },
+					);
+				},
+			};
+			await mount_with(no_id_env);
+			await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+			expect(lookup_bodies.filter((b) => b.has('id'))).toHaveLength(0);
+			expect_not_linked();
+		});
 	});
 
 	describe('a library pick whose ID lookup answers late', () => {
@@ -1428,6 +1534,7 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 			expect(lookup_bodies).toHaveLength(1);
 			expect(lookup_bodies[0]!.get('source')).toBe('local');
 			expect(lookup_bodies[0]!.get('id')).toBe('9000103');
+			expect(lookup_bodies[0]!.get('q')).toBe('');
 			expect(root.textContent).toMatch(/linked to your library copy/i);
 			expect(collect_panel()).toBeNull();
 			expect(collection.writes()).toHaveLength(1);
@@ -1472,6 +1579,50 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 			const panel = collect_panel()?.textContent ?? '';
 			expect(panel).toContain('Couldn’t reach your library to check record 9000103. Nothing was linked.');
 			expect(panel).not.toMatch(/isn’t published/);
+			expect(root.textContent).not.toMatch(/linked to record|linked to your library copy/i);
+		});
+
+		it('FX-K2: a pick with no game link is never reported linked, even when the site matches a record', async () => {
+			const provider_rows = lookup_env();
+			const no_url: MediaLookupEnvironment = {
+				fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					const body = new URLSearchParams(String(init?.body ?? ''));
+					if (body.get('source') === 'local' || body.has('id')) return provider_rows.fetch(input, init);
+					lookup_bodies.push(body);
+					return new Response(JSON.stringify({ results: [{ ...W2_ROW, url: '' }], kind: 'play', notConfigured: false }), {
+						status: 200,
+						headers: { 'Content-Type': 'application/json' },
+					});
+				},
+			};
+			// The site answers "match" whatever the game reference holds.
+			const site = fake_site();
+			const matching: FakeSite = {
+				...site,
+				fetch: (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					if (new URL(String(input), 'https://example.test').pathname !== '/wp-json/outpost/v1/collection') {
+						return site.fetch(input, init);
+					}
+					await site.fetch(input, init);
+					return new Response(JSON.stringify({ status: 'match', postId: 9000103 }), {
+						status: 200,
+						headers: { 'Content-Type': 'application/json' },
+					});
+				}) as typeof fetch,
+			};
+			await mount_collect(matching, session_env(), no_url);
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			expect(input_for('outpost-listen-target').value).toBe('');
+			button_named(/^add to collection$/i)!.click();
+			await flush(2);
+			button_named(/^confirm$/i)!.click();
+			await flush(6);
+			expect(collect_panel()?.textContent ?? '').toContain('already in your collection as record 9000103');
+
+			button_named(/^link to the existing record$/i)!.click();
+			await flush(6);
+
+			expect(collect_panel()?.textContent ?? '').toContain('This play has no game link yet. Nothing was linked.');
 			expect(root.textContent).not.toMatch(/linked to record|linked to your library copy/i);
 		});
 
