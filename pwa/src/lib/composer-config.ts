@@ -45,6 +45,13 @@ export interface SiteSettings {
 export interface PostKindsCapabilities {
 	/** The installed Post Kinds builds the comic card from a `read-of` entry. */
 	comics: boolean;
+	/**
+	 * Post Kinds stores a play's game reference, session fields and private
+	 * players (`outpost/v1/play-session`). Absent on servers older than OUT-PLAY.
+	 */
+	playSession?: boolean;
+	/** Post Kinds' game lookup can search the site's own library (`source=local`). */
+	gameLibrary?: boolean;
 }
 
 export interface ComposerConfig {
@@ -183,7 +190,11 @@ function is_composer_config(value: unknown): value is ComposerConfig {
 
 function is_post_kinds_capabilities(value: unknown): value is PostKindsCapabilities {
 	if (!value || typeof value !== 'object') return false;
-	return typeof (value as Record<string, unknown>).comics === 'boolean';
+	const v = value as Record<string, unknown>;
+	for (const key of ['playSession', 'gameLibrary']) {
+		if (key in v && typeof v[key] !== 'boolean') return false;
+	}
+	return typeof v.comics === 'boolean';
 }
 
 /**

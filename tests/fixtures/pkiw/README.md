@@ -24,3 +24,13 @@ release that builds the `post-kinds-indieweb/comic-card` from a Micropub
 `read-of` entry ships that class, so Outpost treats it as the comics marker
 (`Outpost_Post_Kinds_Adapter::supports_comics()`). Tests load the stub only in
 a separate process.
+
+## Game reference and play session doubles
+
+`game-ref-stub.php` defines `PKIW\Game_Ref`, `PKIW\Play_Session` and
+`PKIW\Integrations\Games_Collector` with fixed answers for the Games
+Collector contract's synthetic fixtures: two BoardGameGeek URLs (FX-W1
+`9000001`, FX-W2 `9000002`) and three readable catalog records (FX-C1 to
+FX-C3, `9000101` to `9000103`). The play-session tests
+(`tests/unit/PlaySessionEndpointTest.php`) load it in a separate process,
+with `../wp-rest-post-meta-fields-stub.php` recording the meta write.

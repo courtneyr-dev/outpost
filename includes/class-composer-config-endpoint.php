@@ -379,6 +379,7 @@ final class Outpost_Composer_Config_Endpoint {
 		);
 
 		$post_formats = self::resolve_post_formats( $companions['post-formats'] );
+		$play_session = 'active' === $companions['post-kinds'] && Outpost_Post_Kinds_Adapter::supports_play_session();
 
 		/**
 		 * Filter the Bridgy host → publish-endpoint map.
@@ -400,7 +401,9 @@ final class Outpost_Composer_Config_Endpoint {
 			'draftEndpoint'      => defined( 'MICROPUB_PLUGIN_VERSION' ) ? Outpost_Micropub_Bridges::draft_endpoint() : null,
 			'mediaLibraryUrl'    => current_user_can( 'upload_files' ) ? admin_url( 'upload.php?mode=grid' ) : null,
 			'postKinds'          => array(
-				'comics' => 'active' === $companions['post-kinds'] && Outpost_Post_Kinds_Adapter::supports_comics(),
+				'comics'      => 'active' === $companions['post-kinds'] && Outpost_Post_Kinds_Adapter::supports_comics(),
+				'playSession' => $play_session,
+				'gameLibrary' => $play_session && Outpost_Media_Lookup_Endpoint::catalog_source_available(),
 			),
 			'postFormats'        => $post_formats,
 			'xfnRels'            => self::XFN_RELS,

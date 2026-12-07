@@ -42,6 +42,12 @@ export class MediaLookupError extends Error {
 	}
 }
 
+/** A Games Collector record a library row points at. */
+export interface CatalogReference {
+	plugin: 'games-collector';
+	postId: number;
+}
+
 /** One normalized lookup result row. */
 export interface MediaLookupResult {
 	title: string;
@@ -50,14 +56,30 @@ export interface MediaLookupResult {
 	year: string;
 	externalId: string;
 	url: string;
+	/** `local` for a library row; '' or the provider for other rows. */
+	source: string;
+	/** The catalog record a library row names; null for every other row. */
+	catalog: CatalogReference | null;
+	/** Provider of a library row's game ID (`bgg`), as Post Kinds sent it. */
+	provider: string;
+	/** A library row's provider ID, untyped: Post Kinds types it on an ID lookup. */
+	providerId: string;
 }
 
 export interface LookupMediaParams {
 	/** Composer variant or Post Kinds category: watch/read/listen/jam/play/game/checkin (or video/book/music/venue). */
 	kind: string;
-	query: string;
+	/** Search text; left out for an ID lookup. */
+	query?: string;
 	/** Movie/TV toggle — only meaningful for the video (Watch) kind. */
 	type?: 'movie' | 'tv';
+	/**
+	 * Game lookups only: `local` searches the site's own library; a provider
+	 * (`bgg`) with `id` asks Post Kinds for that provider's record.
+	 */
+	source?: string;
+	/** Game lookups only: a provider ID to look up instead of a title. */
+	id?: string;
 	accessToken: string;
 }
 
@@ -88,10 +110,18 @@ export async function lookup_media(
 		// credentials:'omit' avoids the cookie/nonce collision (see micropub.ts).
 		const body = new URLSearchParams();
 		body.append('kind', params.kind);
-		body.append('q', params.query);
+		if (params.query !== undefined) {
+			body.append('q', params.query);
+		}
 		body.append('access_token', params.accessToken);
 		if (params.type) {
 			body.append('type', params.type);
+		}
+		if (params.source) {
+			body.append('source', params.source);
+		}
+		if (params.id) {
+			body.append('id', params.id);
 		}
 		response = await env.fetch(url_with_cache_bust, {
 			method: 'POST',
@@ -159,5 +189,24 @@ function to_result(row: unknown): MediaLookupResult {
 		year: str(r['year']),
 		externalId: str(r['external_id']),
 		url: str(r['url']),
+		source: str(r['source']),
+		catalog: to_catalog(r['catalog']),
+		provider: str(r['provider']),
+		providerId: str(r['provider_id']),
 	};
+}
+
+/**
+ * The catalog reference the Outpost proxy attached to a library row, or null.
+ * The proxy sends `{plugin: 'games-collector', post_id}` with a positive
+ * integer post ID; anything else isn't a catalog record.
+ */
+function to_catalog(value: unknown): CatalogReference | null {
+	if (!value || typeof value !== 'object') return null;
+	const ref = value as Record<string, unknown>;
+	const post_id = ref['post_id'];
+	if (ref['plugin'] !== 'games-collector' || typeof post_id !== 'number' || !Number.isInteger(post_id) || post_id < 1) {
+		return null;
+	}
+	return { plugin: 'games-collector', postId: post_id };
 }

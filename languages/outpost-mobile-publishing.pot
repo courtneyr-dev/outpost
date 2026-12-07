@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-06T23:12:49+00:00\n"
+"POT-Creation-Date: 2026-12-07T00:42:01+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: outpost-mobile-publishing\n"
@@ -1033,7 +1033,7 @@ msgstr ""
 msgid "Invalid game ID."
 msgstr ""
 
-#: includes/class-media-lookup-endpoint.php:536
+#: includes/class-media-lookup-endpoint.php:553
 msgid "Too many lookups. Try again in a minute."
 msgstr ""
 
@@ -1120,6 +1120,72 @@ msgstr ""
 msgid "fired %s ago"
 msgstr ""
 
+#: includes/class-play-session-endpoint.php:144
+#: includes/class-play-session-endpoint.php:157
+msgid "Post Kinds for IndieWeb can’t store play sessions on this site."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:152
+msgid "You can’t add play details to this post."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:172
+#: includes/class-play-session-endpoint.php:264
+msgid "That library record isn’t available. Pick the game again."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:175
+msgid "That library record is a different game from the one this play names. Pick the game again."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:201
+msgid "WordPress didn’t save the play details. Try again."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:230
+msgid "The play details are missing or too long."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:234
+msgid "The play details couldn’t be read."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:242
+#: includes/class-play-session-endpoint.php:260
+msgid "The game details couldn’t be read."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:248
+msgid "Game links must start with http:// or https://."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:255
+msgid "The game title is too long."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:269
+#: includes/class-play-session-endpoint.php:273
+msgid "Enter the date as YYYY-MM-DD."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:278
+msgid "Minutes played must be a whole number from 0 to 10080."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:283
+msgid "The session label is too long."
+msgstr ""
+
+#: includes/class-play-session-endpoint.php:288
+msgid "Each player needs a name as text and a score as text or a number."
+msgstr ""
+
+#. translators: %s: game title.
+#: includes/class-play-session-endpoint.php:450
+#, php-format
+msgid "Cover of %s"
+msgstr ""
+
 #: includes/class-preview-endpoint.php:131
 msgid "Outpost preview requires an authenticated user."
 msgstr ""
@@ -1195,7 +1261,7 @@ msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:413
-#: outpost.php:659
+#: outpost.php:661
 #, php-format
 msgid "Install %s"
 msgstr ""
@@ -1208,14 +1274,14 @@ msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:428
-#: outpost.php:644
+#: outpost.php:646
 #, php-format
 msgid "Activate %s"
 msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:433
-#: outpost.php:649
+#: outpost.php:651
 #, php-format
 msgid "Outpost needs the %s plugin to be activated before the composer can run."
 msgstr ""
@@ -1247,7 +1313,7 @@ msgstr ""
 
 #. translators: 1: minimum WP version, 2: minimum PHP version.
 #: includes/class-pwa-shell.php:491
-#: outpost.php:707
+#: outpost.php:709
 #, php-format
 msgid "Outpost requires WordPress %1$s or newer and PHP %2$s or newer."
 msgstr ""
@@ -2311,13 +2377,13 @@ msgid "YouTube"
 msgstr ""
 
 #. translators: %s: plugin name.
-#: outpost.php:664
+#: outpost.php:666
 #, php-format
 msgid "Outpost requires the %s plugin. Install it from WordPress.org to continue."
 msgstr ""
 
 #. translators: %s: installed Micropub plugin version.
-#: outpost.php:827
+#: outpost.php:829
 #, php-format
 msgid "Outpost: the installed Micropub plugin (version %s) can report success for posts that failed to save. Update Micropub to 2.5.1 or newer so failed posts show a real error instead."
 msgstr ""

@@ -185,3 +185,75 @@ describe('lookup_media', () => {
 		expect(results).toEqual([]);
 	});
 });
+
+// OUT-PLAY: library search and catalog rows. Fixtures from the Games
+// Collector contract §9 (synthetic IDs from 9000001).
+describe('lookup_media catalog rows', () => {
+	function capture(rows: unknown[]): { env: MediaLookupEnvironment; body: () => URLSearchParams } {
+		let captured = new URLSearchParams();
+		return {
+			body: () => captured,
+			env: {
+				fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+					captured = new URLSearchParams((init?.body as string) ?? '');
+					return make_response({ body: { results: rows, kind: 'play', notConfigured: false } });
+				},
+			},
+		};
+	}
+
+	it('sends source=local for a library search', async () => {
+		const { env, body } = capture([]);
+		await lookup_media({ kind: 'play', query: 'Harbor Lights', source: 'local', accessToken: 'tok' }, env);
+		expect(body().get('source')).toBe('local');
+		expect(body().get('q')).toBe('Harbor Lights');
+	});
+
+	it('sends source and id, and no query, for an ID lookup', async () => {
+		const { env, body } = capture([]);
+		await lookup_media({ kind: 'play', source: 'bgg', id: '9000001', accessToken: 'tok' }, env);
+		expect(body().get('source')).toBe('bgg');
+		expect(body().get('id')).toBe('9000001');
+		expect(body().has('q')).toBe(false);
+	});
+
+	it('reads the catalog reference, provider and provider ID from a library row', async () => {
+		const { env } = capture([
+			{
+				title: 'Harbor Lights',
+				cover: '',
+				creator: '',
+				year: '1998',
+				external_id: '',
+				url: '',
+				source: 'local',
+				catalog: { plugin: 'games-collector', post_id: 9000101 },
+				provider: 'bgg',
+				provider_id: '9000001',
+			},
+		]);
+		const [row] = await lookup_media({ kind: 'play', query: 'Harbor', source: 'local', accessToken: 'tok' }, env);
+		expect(row?.catalog).toEqual({ plugin: 'games-collector', postId: 9000101 });
+		expect(row?.source).toBe('local');
+		expect(row?.provider).toBe('bgg');
+		expect(row?.providerId).toBe('9000001');
+	});
+
+	it('gives provider rows no catalog reference', async () => {
+		const { env } = capture([
+			{ title: 'Harbor Lights', external_id: '9000002', url: 'https://boardgamegeek.com/boardgame/9000002' },
+		]);
+		const [row] = await lookup_media({ kind: 'play', query: 'Harbor', accessToken: 'tok' }, env);
+		expect(row?.catalog).toBeNull();
+	});
+
+	it.each([
+		{ plugin: 'other-plugin', post_id: 9000101 },
+		{ plugin: 'games-collector', post_id: 0 },
+		{ plugin: 'games-collector', post_id: '9000101' },
+	])('drops a malformed catalog reference %j', async (catalog) => {
+		const { env } = capture([{ title: 'Harbor Lights', source: 'local', catalog }]);
+		const [row] = await lookup_media({ kind: 'play', query: 'Harbor', source: 'local', accessToken: 'tok' }, env);
+		expect(row?.catalog).toBeNull();
+	});
+});
