@@ -62,9 +62,16 @@ async function expect_fits_screen(page: Page, where: string): Promise<void> {
 	const overflow = await page.evaluate(() => {
 		const doc = document.documentElement;
 		const edge = doc.clientWidth;
-		// Fixed boxes don't widen the page; list the in-flow leaves that run past the edge.
+		// Fixed boxes (and what they hold) don't widen the page; list the in-flow leaves that run past the edge.
+		const in_flow = (el: Element): boolean => {
+			for (let at: Element | null = el; at; at = at.parentElement) {
+				const style = getComputedStyle(at);
+				if (style.position === 'fixed' || style.visibility === 'hidden' || style.display === 'none') return false;
+			}
+			return true;
+		};
 		const past = Array.from(document.body.querySelectorAll('*'))
-			.filter((el) => el.children.length === 0 && getComputedStyle(el).position !== 'fixed')
+			.filter((el) => el.children.length === 0 && in_flow(el))
 			.map((el) => ({ el, right: el.getBoundingClientRect().right + window.scrollX }))
 			.filter(({ right }) => right > edge + 1)
 			.sort((a, b) => b.right - a.right)

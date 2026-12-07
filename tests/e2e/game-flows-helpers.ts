@@ -166,11 +166,19 @@ export function expect_lookups_answered(guards: Guards): void {
 	expect(guards.lookupErrors, 'The lookup proxy answers every lookup the composer sends.').toEqual([]);
 }
 
-/** No request reached a game provider, from the browser or from WordPress, and nothing asked /preview. */
+/**
+ * No request reached a game provider, from the browser or from WordPress, and
+ * nothing asked /preview. WordPress refuses every provider request before it
+ * leaves; core's ping cron also tries the links in earlier tests' published
+ * posts, so only requests from the flows count here.
+ */
 export function expect_no_provider_requests(guards: Guards): void {
 	expect(guards.providerHits, 'No browser request goes to a game provider.').toEqual([]);
 	expect(guards.previewHits, 'No flow asks /preview to fetch the game page.').toEqual([]);
-	expect(blocked_requests(), 'WordPress sent no request to a game provider.').toEqual([]);
+	expect(
+		blocked_requests().filter((entry) => !entry.startsWith('ping ')),
+		'No flow made WordPress ask a game provider.',
+	).toEqual([]);
 }
 
 export interface Manifest {

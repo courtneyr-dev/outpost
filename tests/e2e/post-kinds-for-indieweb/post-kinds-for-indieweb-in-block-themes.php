@@ -610,6 +610,10 @@ namespace {
 	/**
 	 * Refuse and record any outbound request to a game provider.
 	 *
+	 * Each entry is tagged with its source: "ping" for core's do_all_pings
+	 * cron (pingback discovery and enclosure checks on links in published
+	 * posts), "flow" for anything else. Both are refused before sending.
+	 *
 	 * @param mixed  $preempt Earlier short-circuit value.
 	 * @param array  $args    Request arguments.
 	 * @param string $url     Request URL.
@@ -621,7 +625,7 @@ namespace {
 			if ( $host === $blocked || str_ends_with( $host, '.' . $blocked ) ) {
 				$seen   = get_option( E2E_Fixtures::BLOCKED_OPTION );
 				$seen   = is_array( $seen ) ? $seen : array();
-				$seen[] = (string) $url;
+				$seen[] = ( doing_action( 'do_all_pings' ) ? 'ping ' : 'flow ' ) . (string) $url;
 				update_option( E2E_Fixtures::BLOCKED_OPTION, $seen, false );
 				return new WP_Error( 'outpost_e2e_blocked', 'Provider requests are blocked in the e2e site.' );
 			}
