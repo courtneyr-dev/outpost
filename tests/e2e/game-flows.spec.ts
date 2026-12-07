@@ -62,16 +62,15 @@ async function expect_fits_screen(page: Page, where: string): Promise<void> {
 	const overflow = await page.evaluate(() => {
 		const doc = document.documentElement;
 		const edge = doc.clientWidth;
-		let culprit = '';
-		let widest = edge;
-		for (const el of Array.from(document.body.querySelectorAll('*'))) {
-			const right = el.getBoundingClientRect().right + window.scrollX;
-			if (right > widest + 1 && el.children.length === 0) {
-				widest = right;
-				culprit = `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}"> ${(el.textContent ?? '').trim().slice(0, 80)}`;
-			}
-		}
-		return { scroll: doc.scrollWidth, edge, culprit };
+		// Fixed boxes don't widen the page; list the in-flow leaves that run past the edge.
+		const past = Array.from(document.body.querySelectorAll('*'))
+			.filter((el) => el.children.length === 0 && getComputedStyle(el).position !== 'fixed')
+			.map((el) => ({ el, right: el.getBoundingClientRect().right + window.scrollX }))
+			.filter(({ right }) => right > edge + 1)
+			.sort((a, b) => b.right - a.right)
+			.slice(0, 3)
+			.map(({ el, right }) => `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}"> to ${String(Math.round(right))} px: ${(el.textContent ?? '').trim().slice(0, 80)}`);
+		return { scroll: doc.scrollWidth, edge, culprit: past.join(' | ') };
 	});
 	expect(
 		overflow.scroll,

@@ -107,7 +107,7 @@ test('screen reader: play (FX-A2) picked from the game lookup', async ({ page })
 	await activate(page, /^button, Harbor Lights ?\(1998\)/);
 	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W1.url);
 
-	await fill(page, /^spinbutton, Minutes played\b/, '25');
+	await fill(page, /^textbox, Minutes played\b/, '25');
 	await post_play(page);
 
 	const post = await published_post(page);
