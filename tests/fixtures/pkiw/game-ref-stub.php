@@ -35,6 +35,34 @@ namespace PKIW {
 				'type'     => 'boardgame',
 				'id'       => '9000002',
 			),
+			'https://www.boardgamegeek.com/boardgame/9000001/harbor-lights' => array(
+				'provider' => 'bgg',
+				'type'     => 'boardgame',
+				'id'       => '9000001',
+			),
+			'https://boardgamegeek.com/boardgameexpansion/9000003/harbor-lights-storm-season' => array(
+				'provider' => 'bgg',
+				'type'     => 'boardgameexpansion',
+				'id'       => '9000003',
+			),
+			'https://rpggeek.com/rpgitem/9000005/lantern-wardens-core-rulebook' => array(
+				'provider' => 'rpggeek',
+				'type'     => 'rpgitem',
+				'id'       => '9000005',
+			),
+			// The Geek sites share item IDs, so Post Kinds reads an rpgitem
+			// page on boardgamegeek.com as an RPGGeek item.
+			'https://boardgamegeek.com/rpgitem/9000005' => array(
+				'provider' => 'rpggeek',
+				'type'     => 'rpgitem',
+				'id'       => '9000005',
+			),
+			// A BoardGameGeek version page: a known BGG type the share sources don't claim.
+			'https://boardgamegeek.com/boardgameversion/9000006' => array(
+				'provider' => 'bgg',
+				'type'     => 'boardgameversion',
+				'id'       => '9000006',
+			),
 		);
 
 		// Every input normalize_id() received.
@@ -46,7 +74,11 @@ namespace PKIW {
 		}
 
 		public static function citation_url( array $id ): string {
-			return 'bgg' === ( $id['provider'] ?? '' ) ? 'https://boardgamegeek.com/' . $id['type'] . '/' . $id['id'] : '';
+			return match ( $id['provider'] ?? '' ) {
+				'bgg'     => 'https://boardgamegeek.com/' . $id['type'] . '/' . $id['id'],
+				'rpggeek' => 'https://rpggeek.com/rpgitem/' . $id['id'],
+				default   => '',
+			};
 		}
 	}
 
