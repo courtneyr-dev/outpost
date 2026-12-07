@@ -138,6 +138,12 @@ export interface QueueEntry {
 	claimedUntil?: number;
 	/** An add-to-collection write, replayed through Outpost's collection route instead of Micropub. */
 	collect?: CollectRequest;
+	/**
+	 * Set when a replayed `collect` write answered `match`. The write is
+	 * gone: this entry is a notice that nothing was added, and it never
+	 * sends anything. The person chooses again from the composer.
+	 */
+	collectMatch?: { postId: number; title: string };
 }
 
 export type QueueEnqueueInput = Pick<QueueEntry, 'source' | 'properties' | 'micropubEndpoint'> &
@@ -493,16 +499,19 @@ export async function flush(
 		try {
 			await replay(entry, token, micropubEnv, env, now);
 		} catch (err) {
-			await save(
-				{
-					...entry,
-					attempts: entry.attempts + 1,
-					lastError: describe_error(err),
-					retryable: is_retryable_error(err),
-					claimedUntil: 0,
-				},
-				env,
-			);
+			const next: QueueEntry = {
+				...entry,
+				attempts: entry.attempts + 1,
+				lastError: describe_error(err),
+				retryable: is_retryable_error(err),
+				claimedUntil: 0,
+			};
+			if (next.collect && err instanceof CollectionError && err.code === 'match' && err.postId !== undefined) {
+				// The confirmation was given before the person saw the match: drop it.
+				next.collectMatch = { postId: err.postId, title: next.collect.title };
+				delete next.collect;
+			}
+			await save(next, env);
 			notify_queue_changed();
 			continue;
 		}
@@ -535,18 +544,15 @@ async function replay(
 	}
 	const accessToken = token.accessToken;
 
+	if (entry.collectMatch) {
+		throw match_notice(entry.collectMatch.postId);
+	}
 	if (entry.collect) {
 		const result = await add_to_collection(entry.collect, accessToken, {
 			fetch: micropubEnv?.fetch ?? globalThis.fetch.bind(globalThis),
 		});
 		if (result.status === 'match') {
-			throw new CollectionError(
-				'Already in your collection as record ' +
-					String(result.postId) +
-					'. Nothing was added. Add it again from the composer to link it or add a copy.',
-				'match',
-				false,
-			);
+			throw match_notice(result.postId);
 		}
 		return;
 	}
@@ -674,6 +680,19 @@ export function is_network_error(err: unknown): boolean {
  * error; no for any other answer from the server (a 400 or 401 fails the
  * same way every time).
  */
+/** The notice a queued write leaves when the work is already in the catalog. */
+function match_notice(postId: number): CollectionError {
+	return new CollectionError(
+		'Already in your collection as record ' +
+			String(postId) +
+			'. Nothing was added. Add it again from the composer to link it or add a copy.',
+		'match',
+		false,
+		undefined,
+		postId,
+	);
+}
+
 export function is_retryable_error(err: unknown): boolean {
 	if (is_network_error(err)) return true;
 	if (err instanceof CollectionError) return err.retryable;

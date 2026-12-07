@@ -21,9 +21,10 @@ import type { OfflineQueueEnvironment } from '../lib/offline-queue';
  * an offline replay, a retry after Post Kinds is busy) reuses it, so the
  * site creates one draft.
  *
- * When the work is already in the catalog, nothing is written and the flow
- * offers "Link to the existing record" first. A second copy needs its own
- * confirmation (contract decision D4).
+ * When the work is already in the catalog, nothing is written. With an
+ * `onLink` handler the flow offers "Link to the existing record" first;
+ * without one it offers no link. A second copy needs its own confirmation
+ * (contract decision D4).
  *
  * Lives inside a composer form, so every button is `type="button"`. The
  * status line stays mounted and toggles its text, for VoiceOver.
@@ -37,7 +38,7 @@ export interface AddToCollectionProps {
 	/** Signed-in "me" URL; owns a queued write. */
 	me: string;
 	accessToken: string;
-	/** The person chose to link the existing record instead of adding a copy. */
+	/** Links the existing record instead of adding a copy. Without it, no link is offered. */
 	onLink?: (postId: number) => void;
 	env?: CollectionEnvironment;
 	queueEnv?: OfflineQueueEnvironment;
@@ -172,16 +173,18 @@ export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }
 			)}
 			{state.kind === 'match' && (
 				<div class="outpost-add-to-collection__actions">
-					<button
-						class="outpost-button"
-						type="button"
-						onClick={(): void => {
-							onLink?.(state.postId);
-							setState({ kind: 'linked', postId: state.postId });
-						}}
-					>
-						Link to the existing record
-					</button>
+					{onLink && (
+						<button
+							class="outpost-button"
+							type="button"
+							onClick={(): void => {
+								onLink(state.postId);
+								setState({ kind: 'linked', postId: state.postId });
+							}}
+						>
+							Link to the existing record
+						</button>
+					)}
 					<button
 						class="outpost-button outpost-button--secondary"
 						type="button"

@@ -65,6 +65,8 @@ export class CollectionError extends Error {
 		/** Whether another attempt with the same UUID may succeed. */
 		public readonly retryable: boolean,
 		public readonly status?: number,
+		/** The catalog record a `match` points to. */
+		public readonly postId?: number,
 	) {
 		super(message);
 		this.name = 'CollectionError';
