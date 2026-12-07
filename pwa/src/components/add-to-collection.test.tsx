@@ -234,6 +234,29 @@ describe('AddToCollection', () => {
 		expect(site.drafts.size).toBe(2);
 	});
 
+	it('ignores a late status answer for the game shown before', async () => {
+		const site = fake_site();
+		let status_calls = 0;
+		const slow_then_fast: typeof fetch = async (input, init) => {
+			if (String(input).includes('/collection/status') && ++status_calls === 1) {
+				await new Promise((resolve) => setTimeout(resolve, 30));
+				return new Response(JSON.stringify({ available: false, code: 'pkiw_catalog_writes_off', message: 'late and stale' }), {
+					status: 200,
+				});
+			}
+			return site.fetch(input, init);
+		};
+		const props = { me: ME, accessToken: TOKEN, env: { fetch: slow_then_fast }, queueEnv: queue };
+		render(<AddToCollection game={FX_W4} {...props} />, root);
+		render(<AddToCollection game={FX_W2} {...props} />, root);
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		await settle();
+
+		expect(status_calls).toBe(2);
+		expect(status_text()).not.toContain('late and stale');
+		expect(labels()).toEqual(['Add to collection']);
+	});
+
 	it('renders nothing without a game', async () => {
 		const site = fake_site();
 		render(<AddToCollection game={null} me={ME} accessToken={TOKEN} env={{ fetch: site.fetch }} />, root);

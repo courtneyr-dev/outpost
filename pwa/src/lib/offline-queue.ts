@@ -52,6 +52,14 @@
  * it never replays and stays as it is. `list_for_owner()` reports other
  * entries only as a count.
  *
+ * Add-to-collection writes queue here too, as `source: 'collect'` entries
+ * carrying `collect`: the write with the client UUID made when the person
+ * confirmed. Replay sends that same UUID to `outpost/v1/collection`, so a
+ * replay after reconnecting, or a retry after Post Kinds answers
+ * `pkiw_catalog_busy`, returns the record the first call made. A replay that
+ * finds the work already in the catalog writes nothing and stays queued with
+ * the reason, since only the person can choose between linking and a copy.
+ *
  * Signing out leaves the queue as it is unless the person chooses to remove
  * their own queued posts (`remove_owned_entries()`). Posts waiting when a
  * token expires send on the first replay after the same account signs in.
@@ -69,6 +77,7 @@ import {
 import { recall_endpoints, remember_endpoints } from './endpoint-cache';
 import { read_token, type StoredToken, type TokenStoreEnvironment } from './token-store';
 import { canonical_account } from './account-identity';
+import { add_to_collection, CollectionError, type CollectRequest } from './collection';
 
 const DB_NAME = 'outpost-queue';
 const DB_VERSION = 1;
@@ -85,7 +94,7 @@ export const CLAIM_LEASE_MS = 120_000;
 export const QUEUE_CHANGED_EVENT = 'outpost:queue-changed';
 const CHANNEL_NAME = 'outpost-queue';
 
-export type QueueSource = 'note' | 'reply' | 'photo' | 'listen' | 'article' | 'life' | 'recipe';
+export type QueueSource = 'note' | 'reply' | 'photo' | 'listen' | 'article' | 'life' | 'recipe' | 'collect';
 
 export interface QueuedMedia {
 	filename: string;
@@ -127,10 +136,12 @@ export interface QueueEntry {
 	retryable?: boolean;
 	/** Epoch ms until which one tab owns this entry's replay. */
 	claimedUntil?: number;
+	/** An add-to-collection write, replayed through Outpost's collection route instead of Micropub. */
+	collect?: CollectRequest;
 }
 
 export type QueueEnqueueInput = Pick<QueueEntry, 'source' | 'properties' | 'micropubEndpoint'> &
-	Partial<Pick<QueueEntry, 'me' | 'media' | 'mediaEndpoint'>>;
+	Partial<Pick<QueueEntry, 'me' | 'media' | 'mediaEndpoint' | 'collect'>>;
 
 export interface OfflineQueueEnvironment {
 	indexedDB: IDBFactory;
@@ -250,6 +261,7 @@ export async function enqueue(
 		...(owner !== null ? { owner } : {}),
 		...(input.media !== undefined ? { media: input.media } : {}),
 		...(input.mediaEndpoint !== undefined ? { mediaEndpoint: input.mediaEndpoint } : {}),
+		...(input.collect !== undefined ? { collect: input.collect } : {}),
 		createdAt: Date.now(),
 		attempts: 0,
 	};
@@ -523,6 +535,22 @@ async function replay(
 	}
 	const accessToken = token.accessToken;
 
+	if (entry.collect) {
+		const result = await add_to_collection(entry.collect, accessToken, {
+			fetch: micropubEnv?.fetch ?? globalThis.fetch.bind(globalThis),
+		});
+		if (result.status === 'match') {
+			throw new CollectionError(
+				'Already in your collection as record ' +
+					String(result.postId) +
+					'. Nothing was added. Add it again from the composer to link it or add a copy.',
+				'match',
+				false,
+			);
+		}
+		return;
+	}
+
 	let endpoint = entry.micropubEndpoint;
 	if (!endpoint) {
 		endpoint =
@@ -587,7 +615,7 @@ async function replay(
 }
 
 function describe_error(err: unknown): string {
-	return err instanceof MicropubError
+	return err instanceof MicropubError || err instanceof CollectionError
 		? err.code + ': ' + err.message
 		: err instanceof Error
 			? err.message
@@ -626,6 +654,7 @@ function open_db(env: OfflineQueueEnvironment): Promise<IDBDatabase> {
  * them later wouldn't help.
  */
 export function is_network_error(err: unknown): boolean {
+	if (err instanceof CollectionError) return err.code === 'fetch_failed';
 	if (err instanceof MicropubError) {
 		if (err.code !== 'post_failed' && err.code !== 'discovery_failed') {
 			return false;
@@ -647,6 +676,7 @@ export function is_network_error(err: unknown): boolean {
  */
 export function is_retryable_error(err: unknown): boolean {
 	if (is_network_error(err)) return true;
+	if (err instanceof CollectionError) return err.retryable;
 	if (err instanceof MicropubError) {
 		return (
 			err.status !== undefined &&
