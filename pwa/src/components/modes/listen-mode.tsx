@@ -23,6 +23,9 @@ import {
 	type PlaySessionValidation,
 } from '../../lib/play-session';
 import { PlayReview, PlaySessionFields } from '../play-session-panel';
+import { AddToCollection } from '../add-to-collection';
+import { collection_activity, type CollectionEnvironment } from '../../lib/collection';
+import type { OfflineQueueEnvironment } from '../../lib/offline-queue';
 import { describe_public_play } from '../../lib/play-review';
 import { is_network_error } from '../../lib/offline-queue';
 import { ExternalLink } from '../external-link';
@@ -87,6 +90,10 @@ export interface ListenModeProps {
 	playSessionEnv?: PlaySessionEnvironment;
 	/** Injectable environment for the source preview (tests pass a stub). */
 	previewEnv?: PreviewEnvironment;
+	/** Injectable environment for add-to-collection (tests pass a stub). */
+	collectionEnv?: CollectionEnvironment;
+	/** Injectable offline queue for add-to-collection (tests pass a stub). */
+	collectionQueueEnv?: OfflineQueueEnvironment;
 }
 
 type Variant =
@@ -615,6 +622,8 @@ export function ListenMode({
 	mediaLookupEnv,
 	playSessionEnv,
 	previewEnv,
+	collectionEnv,
+	collectionQueueEnv,
 }: ListenModeProps) {
 	const initial_share = consume_share_target_for_doing();
 	// A share wins over an unsent draft, as in NoteMode.
@@ -697,6 +706,9 @@ export function ListenMode({
 		location?: string;
 	} | null>(null);
 	const [retrying_session, setRetryingSession] = useState(false);
+	// The activity this composer is writing, for add-to-collection's client
+	// UUID. It survives a reload in this tab and changes after each post.
+	const [collect_activity, setCollectActivity] = useState(() => collection_activity(collectionEnv ?? {}));
 	const error_ref = useRef<HTMLDivElement>(null);
 	useRevealError(error_ref, status.kind === 'error' ? status.message : null);
 	const [endpoint, setEndpoint] = useState<string | null>(null);
@@ -919,6 +931,32 @@ export function ListenMode({
 		}
 	};
 
+	// "Link to the existing record" from add-to-collection. The play links a
+	// catalog record the way a library pick does, through Post Kinds'
+	// `catalog` reference, which the play-session route checks again at save.
+	// It links only a record Post Kinds' library lookup can read by post ID
+	// (published, no password, readable by this person); a draft match can't
+	// be linked, and the reason comes back instead.
+	const link_catalog_record = async (postId: number): Promise<string | null> => {
+		const url = target_url.trim();
+		const seq = pick_seq.current;
+		const not_linked = `Record ${String(postId)} isn’t published in your library, so this play can’t link it. Nothing was linked.`;
+		let rows: MediaLookupResult[];
+		try {
+			const params = { kind: variant, source: 'local', id: String(postId), accessToken: token.accessToken };
+			rows = mediaLookupEnv ? await lookup_media(params, mediaLookupEnv) : await lookup_media(params);
+		} catch {
+			return not_linked;
+		}
+		if (seq !== pick_seq.current || url !== target_url.trim()) {
+			return 'The game changed while linking. Nothing was linked.';
+		}
+		if (!rows.some((row) => row.catalog?.postId === postId)) return not_linked;
+		pick_seq.current += 1;
+		setGamePick({ url, year: game_pick?.year ?? '', catalogPostId: postId });
+		return null;
+	};
+
 	const config = VARIANTS[variant];
 	// The play composer: Post Kinds stores the game reference, session fields
 	// and private players, and the author reviews before posting.
@@ -926,6 +964,15 @@ export function ListenMode({
 		(variant === 'play' || variant === 'game') && composerConfig?.postKinds?.playSession === true;
 	const library_available = play_flow && composerConfig?.postKinds?.gameLibrary === true;
 	const pick_active = play_flow && game_pick !== null && game_pick.url === target_url.trim();
+	// While a session retry waits, the form shows what the retry sends: the
+	// game, the lookups and the session fields are locked (#389 review P2).
+	const session_locked = session_retry !== null;
+	// Add-to-collection, after a lookup pick that isn't a library copy yet.
+	// Post Kinds reads the facts on the server; Outpost passes the game URL.
+	const collect_game =
+		library_available && pick_active && game_pick?.catalogPostId === null && !session_locked && watch_title.trim() !== ''
+			? { title: watch_title.trim(), gameRef: { ids: [target_url.trim()] } }
+			: null;
 	const a11y_active = composerConfig?.companions['accessibility-checker'] === 'active';
 	const trimmed_target_url_for_xfn = target_url.trim();
 
@@ -1139,6 +1186,7 @@ export function ListenMode({
 		setPlayLabel('');
 		setPlayers([]);
 		setReviewing(false);
+		setCollectActivity(collection_activity(collectionEnv ?? {}, true));
 	};
 
 	// Send the stored session to the play that already posted.
@@ -1503,6 +1551,7 @@ export function ListenMode({
 					autoCapitalize="none"
 					spellcheck={false}
 					required={config.targetRequired}
+					disabled={session_locked}
 				/>
 				{source_id && target_url.trim() && (
 					<div class="outpost-form-actions">
@@ -1512,7 +1561,7 @@ export function ListenMode({
 							onClick={(): void => {
 								void handle_fill_from_link();
 							}}
-							disabled={submitting || filling_details}
+							disabled={submitting || filling_details || session_locked}
 						>
 							{filling_details ? 'Fetching…' : 'Fill in details from this link'}
 						</button>
@@ -1531,7 +1580,7 @@ export function ListenMode({
 							onSelect={(result): void => {
 								void handle_library_select(result);
 							}}
-							disabled={submitting || resolving_game}
+							disabled={submitting || resolving_game || session_locked}
 							{...(mediaLookupEnv ? { env: mediaLookupEnv } : {})}
 						/>
 					</div>
@@ -1549,7 +1598,7 @@ export function ListenMode({
 									pick_seq.current += 1;
 									setGamePick(null);
 								}}
-								disabled={submitting}
+								disabled={submitting || session_locked}
 							>
 								Unlink library copy
 							</button>
@@ -1566,7 +1615,7 @@ export function ListenMode({
 						accessToken={token.accessToken}
 						onSelect={handle_lookup_select}
 						showTypeToggle={config.lookup === 'video'}
-						disabled={submitting}
+						disabled={submitting || session_locked}
 						{...(mediaLookupEnv ? { env: mediaLookupEnv } : {})}
 					/>
 				)}
@@ -1584,7 +1633,7 @@ export function ListenMode({
 							onInput={(event): void =>
 								setWatchTitle((event.target as HTMLInputElement).value)
 							}
-							disabled={submitting}
+							disabled={submitting || session_locked}
 							placeholder="e.g., The Bear S2E3"
 						/>
 					</>
@@ -1704,7 +1753,7 @@ export function ListenMode({
 						minutes={play_minutes}
 						label={play_label}
 						players={players}
-						disabled={submitting}
+						disabled={submitting || session_locked}
 						onDate={setPlayDate}
 						onMinutes={setPlayMinutes}
 						onLabel={setPlayLabel}
@@ -2034,6 +2083,19 @@ export function ListenMode({
 						''
 					)}
 				</p>
+
+				{collect_game && (
+					<AddToCollection
+						game={collect_game}
+						me={token.me}
+						accessToken={token.accessToken}
+						onLink={link_catalog_record}
+						activityKey={collect_activity}
+						disabled={submitting}
+						{...(collectionEnv ? { env: collectionEnv } : {})}
+						{...(collectionQueueEnv ? { queueEnv: collectionQueueEnv } : {})}
+					/>
+				)}
 
 				{session_retry ? (
 					<div class="outpost-play-retry" role="group" aria-labelledby="outpost-play-retry-hint">

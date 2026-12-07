@@ -48,9 +48,14 @@ export type CollectionStatus =
 	| { available: true }
 	| { available: false; code: string; message: string };
 
+/** Where the per-tab activity key and client UUIDs live. */
+export type CollectionStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
 export interface CollectionEnvironment {
 	fetch: typeof fetch;
 	randomUUID?: () => string;
+	/** Defaults to the tab's sessionStorage, when the browser allows it. */
+	storage?: CollectionStorage | null;
 }
 
 const default_env = (): CollectionEnvironment => ({
@@ -91,6 +96,72 @@ export function new_client_uuid(env: Pick<CollectionEnvironment, 'randomUUID'> =
 	bytes[8] = (bytes[8]! & 0x3f) | 0x80;
 	const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+const ACTIVITY_KEY = 'outpost-collect-activity';
+const UUID_KEY_PREFIX = 'outpost-collect-uuid:';
+
+function storage_of(env: Pick<CollectionEnvironment, 'storage'>): CollectionStorage | null {
+	if (env.storage !== undefined) return env.storage;
+	try {
+		return typeof globalThis.sessionStorage === 'undefined' ? null : globalThis.sessionStorage;
+	} catch {
+		return null;
+	}
+}
+
+function read_item(store: CollectionStorage | null, key: string): string | null {
+	try {
+		return store?.getItem(key) ?? null;
+	} catch {
+		return null;
+	}
+}
+
+function write_item(store: CollectionStorage | null, key: string, value: string): void {
+	try {
+		store?.setItem(key, value);
+	} catch {
+		// Private mode or a full quota: the value lives for this mount only.
+	}
+}
+
+/**
+ * The activity a composer is writing, as a key: kept in the tab's
+ * sessionStorage, so a reload before the play posts keeps it. `fresh`
+ * starts the next activity, after a post.
+ */
+export function collection_activity(env: Pick<CollectionEnvironment, 'randomUUID' | 'storage'> = {}, fresh = false): string {
+	const store = storage_of(env);
+	if (!fresh) {
+		const kept = read_item(store, ACTIVITY_KEY);
+		if (kept) return kept;
+	}
+	const value = new_client_uuid(env);
+	write_item(store, ACTIVITY_KEY, value);
+	return value;
+}
+
+/**
+ * The client UUID for one game in one activity (#390 review P3-2). Made at
+ * the first confirm and kept in sessionStorage, so a remount or a reload
+ * sends the same key and the writer returns the first draft, even for a
+ * game with no IDs, which the writer never matches by title. Facts aren't
+ * part of the key. Two tabs still make two keys.
+ */
+export function client_uuid_for(
+	me: string,
+	activity: string,
+	game: Pick<CollectGame, 'title' | 'gameRef'>,
+	env: Pick<CollectionEnvironment, 'randomUUID' | 'storage'> = {},
+): string {
+	const store = storage_of(env);
+	const key = UUID_KEY_PREFIX + JSON.stringify([me, activity, game.title, game.gameRef]);
+	const kept = read_item(store, key);
+	if (kept && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(kept)) return kept;
+	const value = new_client_uuid(env);
+	write_item(store, key, value);
+	return value;
 }
 
 /** Build the write for a confirmed game. The caller makes the UUID once and reuses it. */
