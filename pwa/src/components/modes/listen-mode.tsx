@@ -1602,8 +1602,15 @@ export function ListenMode({
 						/>
 					</div>
 				)}
-				{play_flow && (resolving_game || library_note || linked_catalog_id) ? (
-					<p class="outpost-status" role="status" aria-live="polite">
+				{/* Mounted for the whole play flow, so a screen reader hears each
+				    change of text; a region inserted with its text is not
+				    announced (WCAG 4.1.3). */}
+				{play_flow && (
+					<p
+						class={`outpost-status${resolving_game || library_note || linked_catalog_id ? '' : ' outpost-status--empty'}`}
+						role="status"
+						aria-live="polite"
+					>
 						{resolving_game
 							? 'Finding the game’s ID…'
 							: linked_catalog_id
@@ -1623,7 +1630,7 @@ export function ListenMode({
 							</button>
 						)}
 					</p>
-				) : null}
+				)}
 
 				{config.lookup && (
 					<MediaLookup
