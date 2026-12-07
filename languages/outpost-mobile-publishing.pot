@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-07T01:39:18+00:00\n"
+"POT-Creation-Date: 2026-12-07T03:35:20+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: outpost-mobile-publishing\n"
@@ -843,29 +843,33 @@ msgstr ""
 msgid "bypass_contrast must be a list of token slugs."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:134
+#: includes/class-collection-endpoint.php:161
 msgid "Adding a game to the collection requires an authenticated user."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:186
+#: includes/class-collection-endpoint.php:213
 msgid "The request needs the client UUID made when you confirmed."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:195
+#: includes/class-collection-endpoint.php:222
 msgid "The game reference is missing or isn't valid JSON."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:204
+#: includes/class-collection-endpoint.php:231
 msgid "Player counts, age and play time must be whole numbers."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:236
-#: includes/class-collection-endpoint.php:273
+#: includes/class-collection-endpoint.php:269
+#: includes/class-collection-endpoint.php:306
 msgid "Post Kinds answered in a form Outpost doesn't recognize. Nothing was confirmed."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:260
+#: includes/class-collection-endpoint.php:293
 msgid "Adding games to the collection needs Post Kinds for IndieWeb 1.11 or later, active on this site."
+msgstr ""
+
+#: includes/class-collection-endpoint.php:340
+msgid "Post Kinds couldn't read this game's player counts and play time, so nothing was added."
 msgstr ""
 
 #: includes/class-geocode-endpoint.php:113
