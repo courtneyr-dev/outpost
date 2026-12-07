@@ -952,6 +952,7 @@ export function ListenMode({
 	const link_catalog_record = async (postId: number): Promise<string | null> => {
 		const url = target_url.trim();
 		const seq = pick_seq.current;
+		if (url === '') return 'This play has no game link yet. Nothing was linked.';
 		const not_linked = `Record ${String(postId)} isn’t published in your library, so this play can’t link it. Nothing was linked.`;
 		let rows: MediaLookupResult[];
 		try {
