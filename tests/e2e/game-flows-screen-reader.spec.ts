@@ -37,6 +37,9 @@ import { sign_in } from './helpers';
 // The reader loads from a blob: module; the shell's CSP isn't what's under test.
 test.use({ bypassCSP: true });
 
+// Each run reads WordPress back through WP-CLI (about 3 s a call).
+test.describe.configure({ timeout: 90_000 });
+
 let guards: Guards;
 
 test.beforeEach(async ({ page, context }) => {
@@ -81,6 +84,7 @@ async function look_up(page: Page, field: RegExp, text: string, input: string): 
 	await fill(page, field, text);
 	await expect(page.locator(input)).toHaveValue(text);
 	await activate(page, spoken('button', 'Look it up'));
+	await expect(page.locator('.outpost-media-lookup__results').first(), 'The lookup shows results.').toBeVisible();
 }
 
 async function post_play(page: Page): Promise<void> {
@@ -106,7 +110,7 @@ test('screen reader: play (FX-A2) picked from the game lookup', async ({ page })
 	expect(post.kinds).toEqual(['play']);
 	expect(post.game_ref).toMatchObject({ catalog: null, ids: [{ provider: 'bgg', type: 'boardgame', id: FX.W1.id }], match: 'selected' });
 	expect(Number(post.minutes)).toBe(25);
-	await expect_lookups_answered(guards);
+	expect_lookups_answered(guards);
 });
 
 test('screen reader: add to collection (FX-K1, online) after a lookup pick', async ({ page }) => {
@@ -137,7 +141,7 @@ test('screen reader: link to the existing record (FX-K2)', async ({ page }) => {
 	await heard(page, `is already in your collection as record ${String(FX.C3)}. Nothing was added.`);
 	await activate(page, spoken('button', 'Link to the existing record'));
 	await expect(collect_status(page).or(page.getByText('Linked to your library copy.'))).toBeVisible();
-	await expect_lookups_answered(guards);
+	expect_lookups_answered(guards);
 	await heard(page, 'Linked to your library copy.');
 
 	await post_play(page);

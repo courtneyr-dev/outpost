@@ -29,6 +29,9 @@ import { sign_in } from './helpers';
  * presses) and when a control can't be reached within its press budget.
  */
 
+// Each run reads WordPress back through WP-CLI (about 3 s a call).
+test.describe.configure({ timeout: 90_000 });
+
 let guards: Guards;
 
 test.beforeEach(async ({ page, context }) => {
@@ -77,7 +80,7 @@ test('keyboard: play (FX-A2) picked from the game lookup', async ({ page }) => {
 	expect(post.game_ref).toMatchObject({ catalog: null, ids: [{ provider: 'bgg', type: 'boardgame', id: FX.W1.id }], match: 'selected' });
 	expect(post.date).toBe(date);
 	expect(Number(post.minutes)).toBe(35);
-	await expect_lookups_answered(guards);
+	expect_lookups_answered(guards);
 });
 
 test('keyboard: add to collection (FX-K1, online) after a lookup pick', async ({ page }) => {
@@ -117,7 +120,7 @@ test('keyboard: link to the existing record (FX-K2)', async ({ page }) => {
 	await expect(collect_status(page)).toContainText(`record ${String(FX.C3)}. Nothing was added.`);
 	await press_on(page, 'Link to the existing record');
 	await expect(collect_status(page).or(page.getByText('Linked to your library copy.'))).toBeVisible();
-	await expect_lookups_answered(guards);
+	expect_lookups_answered(guards);
 	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
 
 	await post_play(page);

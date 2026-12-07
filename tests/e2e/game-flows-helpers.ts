@@ -140,14 +140,15 @@ export interface Guards {
  */
 export async function guard_requests(context: BrowserContext): Promise<Guards> {
 	const guards: Guards = { providerHits: [], previewHits: [], lookupErrors: [] };
-	context.on('response', (response) => {
-		if (!response.url().includes('/wp-json/outpost/v1/lookup') || response.status() < 400) return;
-		void response
-			.text()
-			.catch(() => '')
-			.then((body) => {
-				guards.lookupErrors.push(`${String(response.status())} ${response.request().postData()?.replace(/access_token=[^&]*/, 'access_token=…') ?? ''} → ${body}`);
-			});
+	// Pass every lookup through and keep the refused answers, so a failed
+	// pick names the server's reason instead of an empty field.
+	await context.route('**/wp-json/outpost/v1/lookup**', async (route) => {
+		const response = await route.fetch();
+		if (response.status() >= 400) {
+			const sent = (route.request().postData() ?? '').replace(/access_token=[^&]*/, 'access_token=…');
+			guards.lookupErrors.push(`${String(response.status())} ${sent} → ${await response.text()}`);
+		}
+		await route.fulfill({ response });
 	});
 	await context.route(PROVIDER_HOST, async (route) => {
 		guards.providerHits.push(route.request().url());
@@ -161,8 +162,7 @@ export async function guard_requests(context: BrowserContext): Promise<Guards> {
 }
 
 /** Every lookup the composer sent was answered. */
-export async function expect_lookups_answered(guards: Guards): Promise<void> {
-	await new Promise((r) => setTimeout(r, 250));
+export function expect_lookups_answered(guards: Guards): void {
 	expect(guards.lookupErrors, 'The lookup proxy answers every lookup the composer sends.').toEqual([]);
 }
 
@@ -400,7 +400,8 @@ export async function sr_move_to(page: Page, pattern: RegExp, max = 800): Promis
 				phrase = await v.lastSpokenPhrase();
 				if (re.test(phrase)) return phrase;
 			}
-			throw new Error(`The screen reader never reached /${source}/ in ${String(max)} moves. Last phrase: ${phrase}`);
+			const log = (await (v as unknown as { spokenPhraseLog: () => Promise<string[]> }).spokenPhraseLog()).slice(-25);
+			throw new Error(`The screen reader never reached /${source}/ in ${String(max)} moves. Last phrases: ${log.join(' | ')}`);
 		},
 		{ source: pattern.source, flags: pattern.flags, max },
 	);

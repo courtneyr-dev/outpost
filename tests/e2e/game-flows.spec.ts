@@ -39,6 +39,9 @@ import { sign_in } from './helpers';
 const { defaultBrowserType: _browser, ...pixel7 } = devices['Pixel 7'];
 test.use({ ...pixel7 });
 
+// Each run reads WordPress back through WP-CLI (about 3 s a call).
+test.describe.configure({ timeout: 90_000 });
+
 let guards: Guards;
 
 test.beforeEach(async ({ page, context }) => {
@@ -98,7 +101,7 @@ test('play (FX-A1): a play of an owned game, picked from the library, posts with
 	await page.getByRole('button', { name: new RegExp(`In your library · BGG ${FX.W1.id}$`) }).tap();
 	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
 	// The library row names BGG 9000001; the composer asks the lookup proxy for that ID.
-	await expect_lookups_answered(guards);
+	expect_lookups_answered(guards);
 	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W1.url);
 	await expect(page.locator('#outpost-listen-watch-title')).toHaveValue(FX.W1.title);
 
@@ -155,7 +158,7 @@ test('play (FX-A2): a play picked from the game lookup posts with its game_ref a
 	expect(Number(post.minutes)).toBe(45);
 	expect(post.players).toEqual([{ name: 'Fixture Player A', score: '' }]);
 	expect(writer_state().calls, 'Posting a play writes nothing to the catalog.').toEqual([]);
-	await expect_lookups_answered(guards);
+	expect_lookups_answered(guards);
 });
 
 test('add to collection (FX-K1) offline: the confirmed write queues, survives an offline relaunch from the service worker cache, and its retry returns the first draft', async ({ page, context }) => {
@@ -243,7 +246,7 @@ test('add to collection (FX-K2): a game the catalog holds offers "Link to the ex
 	await page.getByRole('button', { name: 'Link to the existing record' }).tap();
 	// Linking reads record 9000103 back through the lookup proxy by post ID.
 	await expect(collect_status(page).or(page.getByText('Linked to your library copy.'))).toBeVisible();
-	await expect_lookups_answered(guards);
+	expect_lookups_answered(guards);
 	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Review play' }).tap();

@@ -541,6 +541,14 @@ jobs:
         if: failure()
         run: npx wp-env run cli -- bash -c 'tail -n 200 wp-content/debug.log 2>/dev/null || echo "no debug.log"' || true
 
+      - name: Playwright traces (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: game-flows-test-results
+          path: test-results/
+          retention-days: 7
+
       - name: Stop wp-env
         if: always()
         run: npm run wp-env:stop || true
