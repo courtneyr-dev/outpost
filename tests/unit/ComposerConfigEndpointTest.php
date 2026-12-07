@@ -229,7 +229,7 @@ final class ComposerConfigEndpointTest extends \WP_Mock\Tools\TestCase {
 
 		$payload = Outpost_Composer_Config_Endpoint::build_payload();
 
-		$this->assertSame( array( 'comics' => false ), $payload['postKinds'] );
+		$this->assertSame( array( 'comics' => false, 'playSession' => false, 'gameLibrary' => false ), $payload['postKinds'] );
 	}
 
 	public function test_post_kinds_comics_is_false_without_the_comic_card_marker(): void {
@@ -239,7 +239,7 @@ final class ComposerConfigEndpointTest extends \WP_Mock\Tools\TestCase {
 		$payload = Outpost_Composer_Config_Endpoint::build_payload();
 
 		$this->assertSame( 'active', $payload['companions']['post-kinds'] );
-		$this->assertSame( array( 'comics' => false ), $payload['postKinds'] );
+		$this->assertSame( array( 'comics' => false, 'playSession' => false, 'gameLibrary' => false ), $payload['postKinds'] );
 	}
 
 	/**
@@ -252,7 +252,7 @@ final class ComposerConfigEndpointTest extends \WP_Mock\Tools\TestCase {
 
 		$payload = Outpost_Composer_Config_Endpoint::build_payload();
 
-		$this->assertSame( array( 'comics' => true ), $payload['postKinds'] );
+		$this->assertSame( array( 'comics' => true, 'playSession' => false, 'gameLibrary' => false ), $payload['postKinds'] );
 	}
 
 	/**
@@ -265,7 +265,93 @@ final class ComposerConfigEndpointTest extends \WP_Mock\Tools\TestCase {
 
 		$payload = Outpost_Composer_Config_Endpoint::build_payload();
 
-		$this->assertSame( array( 'comics' => false ), $payload['postKinds'] );
+		$this->assertSame( array( 'comics' => false, 'playSession' => false, 'gameLibrary' => false ), $payload['postKinds'] );
+	}
+
+	/**
+	 * Post Kinds with `Game_Ref` and `Play_Session` stores play sessions; its
+	 * game lookup without `source=local` has no library to search.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_post_kinds_play_session_is_true_with_game_ref_and_no_library_without_local_source(): void {
+		require_once __DIR__ . '/../fixtures/pkiw/game-ref-stub.php';
+		$this->mock_config_dependencies( true );
+		$this->mock_game_lookup_sources( array( 'bgg', 'rpggeek' ) );
+
+		$payload = Outpost_Composer_Config_Endpoint::build_payload();
+
+		$this->assertSame( array( 'comics' => false, 'playSession' => true, 'gameLibrary' => false ), $payload['postKinds'] );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_post_kinds_game_library_is_true_when_game_lookup_accepts_local(): void {
+		require_once __DIR__ . '/../fixtures/pkiw/game-ref-stub.php';
+		$this->mock_config_dependencies( true );
+		$this->mock_game_lookup_sources( array( 'bgg', 'local' ) );
+
+		$payload = Outpost_Composer_Config_Endpoint::build_payload();
+
+		$this->assertSame( array( 'comics' => false, 'playSession' => true, 'gameLibrary' => true ), $payload['postKinds'] );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_post_kinds_play_session_is_false_with_game_ref_but_post_kinds_inactive(): void {
+		require_once __DIR__ . '/../fixtures/pkiw/game-ref-stub.php';
+		$this->mock_config_dependencies();
+		WP_Mock::userFunction( 'rest_get_server' )->never();
+
+		$payload = Outpost_Composer_Config_Endpoint::build_payload();
+
+		$this->assertSame( array( 'comics' => false, 'playSession' => false, 'gameLibrary' => false ), $payload['postKinds'] );
+	}
+
+	/**
+	 * Post Kinds' `/lookup/game` route, accepting the given sources.
+	 *
+	 * @param list<string> $sources Source enum.
+	 */
+	private function mock_game_lookup_sources( array $sources ): void {
+		$routes = array(
+			'/post-kinds-indieweb/v1/lookup/game' => array(
+				array(
+					'methods' => array( 'GET' => true ),
+					'args'    => array(
+						'source' => array(
+							'type' => 'string',
+							'enum' => $sources,
+						),
+					),
+				),
+			),
+		);
+		$server = new class( $routes ) extends \WP_REST_Server {
+			/** @var array<string, mixed> */
+			private array $routes;
+
+			/**
+			 * @param array<string, mixed> $routes
+			 */
+			public function __construct( array $routes ) {
+				$this->routes = $routes;
+			}
+
+			/**
+			 * @param string $route_namespace
+			 * @return array<string, mixed>
+			 */
+			public function get_routes( $route_namespace = '' ) {
+				return $this->routes;
+			}
+		};
+		WP_Mock::userFunction( 'rest_get_server' )->andReturn( $server );
 	}
 
 	// --- Media Library reuse -------------------------------------------------

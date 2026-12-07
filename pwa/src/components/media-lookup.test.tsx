@@ -224,3 +224,85 @@ describe('MediaLookup', () => {
 		expect(root.querySelector('input[value="tv"]')).toBeNull();
 	});
 });
+
+// OUT-PLAY: library search. FX-C1 and FX-C3 are two catalog records with the
+// same title (Harbor Lights) for two different works (Games Collector
+// contract §9, rule 1), so results key by catalog post ID.
+describe('MediaLookup library rows', () => {
+	const C1_ROW = {
+		title: 'Harbor Lights',
+		year: '1998',
+		external_id: '',
+		url: '',
+		cover: '',
+		source: 'local',
+		catalog: { plugin: 'games-collector', post_id: 9000101 },
+		provider: 'bgg',
+		provider_id: '9000001',
+	};
+	const C3_ROW = {
+		...C1_ROW,
+		year: '2021',
+		catalog: { plugin: 'games-collector', post_id: 9000103 },
+		provider_id: '9000002',
+	};
+
+	function capturing_env(rows: unknown[], bodies: URLSearchParams[]): MediaLookupEnvironment {
+		return {
+			fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+				bodies.push(new URLSearchParams(String(init?.body ?? '')));
+				return make_response({ body: { results: rows, kind: 'play', notConfigured: false } });
+			},
+		};
+	}
+
+	it('searches the library with source=local', async () => {
+		const bodies: URLSearchParams[] = [];
+		render(
+			<MediaLookup
+				idPrefix="lib"
+				kind="play"
+				label="Search my library"
+				source="local"
+				initialQuery="Harbor Lights"
+				accessToken="abc"
+				onSelect={noop}
+				env={capturing_env([C1_ROW], bodies)}
+			/>,
+			root,
+		);
+		search_button().click();
+		await flush();
+		expect(bodies[0]?.get('source')).toBe('local');
+	});
+
+	it('keys same-title records by catalog post ID and hands back the one tapped', async () => {
+		let selected: MediaLookupResult | null = null;
+		render(
+			<MediaLookup
+				idPrefix="lib"
+				kind="play"
+				label="Search my library"
+				source="local"
+				initialQuery="Harbor Lights"
+				accessToken="abc"
+				onSelect={(r): void => {
+					selected = r;
+				}}
+				env={capturing_env([C1_ROW, C3_ROW], [])}
+			/>,
+			root,
+		);
+		search_button().click();
+		await flush();
+
+		const items = Array.from(root.querySelectorAll('.outpost-media-lookup__results li'));
+		expect(items.map((li) => li.getAttribute('data-key'))).toEqual(['catalog:9000101', 'catalog:9000103']);
+		expect(result_buttons()[1]?.textContent).toContain('2021');
+		expect(result_buttons()[0]?.textContent).toContain('In your library');
+
+		result_buttons()[1]?.click();
+		await flush();
+		expect((selected as unknown as MediaLookupResult).catalog?.postId).toBe(9000103);
+	});
+});

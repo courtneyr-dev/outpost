@@ -410,6 +410,23 @@ final class Outpost_Media_Lookup_Endpoint {
 	}
 
 	/**
+	 * Whether Post Kinds' game lookup searches the site's own library.
+	 *
+	 * True when Post Kinds is active and its `/lookup/game` route accepts
+	 * `source=local` (the Games Collector integration, post-kinds-for-indieweb
+	 * `f7ac7f78`). The play composer shows "Search my library" only then.
+	 *
+	 * @return bool
+	 */
+	public static function catalog_source_available(): bool {
+		if ( 'active' !== Outpost_Companion_Detector::is_post_kinds_active() ) {
+			return false;
+		}
+		$sources = self::pkiw_game_args()['source']['enum'] ?? null;
+		return is_array( $sources ) && in_array( self::CATALOG_SOURCE, $sources, true );
+	}
+
+	/**
 	 * Arguments Post Kinds registered for `GET /lookup/game`, or an empty
 	 * array when the route or the REST server isn't there.
 	 *

@@ -38,6 +38,8 @@ export interface MediaLookupProps {
 	onSelect: (result: MediaLookupResult) => void;
 	/** Show the Movie/TV toggle (Watch only) and pass `type` to the lookup. */
 	showTypeToggle?: boolean;
+	/** Game lookups: `local` searches the site's own library. */
+	source?: string;
 	/** Disable interaction (e.g. during form submission). */
 	disabled?: boolean;
 	/** Injectable environment — tests pass a stubbed fetch. */
@@ -60,6 +62,7 @@ export function MediaLookup({
 	accessToken,
 	onSelect,
 	showTypeToggle,
+	source,
 	disabled,
 	env,
 }: MediaLookupProps) {
@@ -82,6 +85,7 @@ export function MediaLookup({
 				query: q,
 				accessToken,
 				...(showTypeToggle ? { type } : {}),
+				...(source ? { source } : {}),
 			};
 			const results = env ? await lookup_media(params, env) : await lookup_media(params);
 			if (results.length === 0) {
@@ -200,7 +204,7 @@ export function MediaLookup({
 			{status.kind === 'results' && (
 				<ul class="outpost-media-lookup__results">
 					{status.items.map((item, index) => (
-						<li key={item.externalId || item.title || String(index)}>
+						<li key={result_key(item, index)} data-key={result_key(item, index)}>
 							<button
 								type="button"
 								class="outpost-media-lookup__result"
@@ -227,6 +231,14 @@ export function MediaLookup({
 									{item.creator ? (
 										<span class="outpost-media-lookup__creator">{item.creator}</span>
 									) : null}
+									{item.catalog ? (
+										<span class="outpost-media-lookup__creator">
+											In your library
+											{item.provider && item.providerId
+												? ` · ${item.provider.toUpperCase()} ${item.providerId}`
+												: ''}
+										</span>
+									) : null}
 								</span>
 							</button>
 						</li>
@@ -235,4 +247,14 @@ export function MediaLookup({
 			)}
 		</div>
 	);
+}
+
+/**
+ * A stable key per result. Library rows key by catalog post ID: two records
+ * can share a title (FX-C1 and FX-C3 are both Harbor Lights) and carry no
+ * external ID, so a title key would merge them.
+ */
+function result_key(item: MediaLookupResult, index: number): string {
+	if (item.catalog) return 'catalog:' + String(item.catalog.postId);
+	return item.externalId || item.title || String(index);
 }

@@ -207,3 +207,22 @@ describe('fetch_composer_config — postKinds capabilities (#243)', () => {
 		});
 	});
 });
+
+describe('fetch_composer_config — play composer capabilities (OUT-PLAY)', () => {
+	it('carries postKinds.playSession and postKinds.gameLibrary through', async () => {
+		const postKinds = { comics: false, playSession: true, gameLibrary: true };
+		const env = mock_env({ ok: true, status: 200 }, { ...valid_config, postKinds });
+		const result = await fetch_composer_config('test-token', env);
+		expect(result.postKinds).toEqual(postKinds);
+	});
+
+	it.each([
+		['a non-boolean playSession', { comics: false, playSession: 'yes' }],
+		['a non-boolean gameLibrary', { comics: false, playSession: true, gameLibrary: 1 }],
+	])('rejects postKinds with %s', async (_label, postKinds) => {
+		const env = mock_env({ ok: true, status: 200 }, { ...valid_config, postKinds });
+		await expect(fetch_composer_config('test-token', env)).rejects.toMatchObject({
+			code: 'invalid_response',
+		});
+	});
+});

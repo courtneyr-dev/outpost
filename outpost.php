@@ -225,6 +225,7 @@ require_once OUTPOST_PLUGIN_DIR . 'includes/class-preview-endpoint.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-composer-config-endpoint.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-geocode-endpoint.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-media-lookup-endpoint.php';
+require_once OUTPOST_PLUGIN_DIR . 'includes/class-play-session-endpoint.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-syndicate-targets-endpoint.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-manual-share-controller.php';
 // Phase F12 phase-2 capture surfaces.
@@ -295,6 +296,7 @@ add_action(
 		Outpost_Geocode_Endpoint::register();
 		// Register the /wp-json/outpost/v1/lookup REST route (Post Kinds metadata proxy).
 		Outpost_Media_Lookup_Endpoint::register();
+		Outpost_Play_Session_Endpoint::register();
 		// Register the /wp-json/outpost/v1/syndicate-targets REST route (Phase F2).
 		Outpost_Syndicate_Targets_Endpoint::register();
 		// Register the /wp-json/outpost/v1/manual-share-* REST routes (Phase F9).
