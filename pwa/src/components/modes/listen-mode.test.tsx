@@ -839,6 +839,24 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 		return Array.from(root.querySelectorAll('button')).find((b) => pattern.test(b.textContent ?? ''));
 	}
 
+	/** Every live region on the page now. */
+	function live_regions(): Element[] {
+		return Array.from(root.querySelectorAll('[role="status"], [role="alert"], [aria-live]'));
+	}
+
+	/**
+	 * A screen reader announces a live region's text change, not a region
+	 * inserted with its text already in it (WCAG 4.1.3). So the innermost
+	 * region that says `text` must be one that was mounted before the action.
+	 */
+	function expect_announced(before: Element[], text: RegExp): void {
+		const region = live_regions()
+			.filter((node) => text.test(node.textContent ?? ''))
+			.pop();
+		expect(region, `A live region says ${String(text)}.`).toBeDefined();
+		expect(before, `The region that says ${String(text)} was mounted before the action.`).toContain(region);
+	}
+
 	/** Search one MediaLookup (by its input ID) and tap result `index`. */
 	async function lookup_and_pick(input_id: string, query: string, index: number): Promise<void> {
 		const input = input_for(input_id);
@@ -1108,6 +1126,48 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 			await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
 			expect(lookup_bodies.filter((b) => b.has('id'))).toHaveLength(0);
 			expect_not_linked();
+		});
+	});
+
+	describe('library pick messages reach a screen reader (WCAG 4.1.3)', () => {
+		async function mount_play_with(lookup: MediaLookupEnvironment): Promise<void> {
+			render(
+				<ListenMode
+					token={mock_token}
+					micropubEnv={play_env()}
+					composerConfig={config()}
+					mediaLookupEnv={lookup}
+					playSessionEnv={session_env()}
+				/>,
+				root,
+			);
+			variant_radios()
+				.find((r) => r.value === 'play')
+				?.click();
+			await flush();
+		}
+
+		it('announces "Linked to your library copy." in a region that was already there', async () => {
+			await mount_play_with(lookup_env());
+			const before = live_regions();
+			await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+			expect_announced(before, /Linked to your library copy\./);
+		});
+
+		it('announces "Nothing was linked." in a region that was already there', async () => {
+			const no_id_env: MediaLookupEnvironment = {
+				fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					lookup_bodies.push(new URLSearchParams(String(init?.body ?? '')));
+					return new Response(
+						JSON.stringify({ results: [{ ...C1_ROW, provider: '', provider_id: '' }], kind: 'play', notConfigured: false }),
+						{ status: 200, headers: { 'Content-Type': 'application/json' } },
+					);
+				},
+			};
+			await mount_play_with(no_id_env);
+			const before = live_regions();
+			await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+			expect_announced(before, /Nothing was linked\./);
 		});
 	});
 
@@ -1542,6 +1602,26 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 
 			await review_and_post();
 			expect(saved_session().game).toMatchObject({ url: W2_URL, picked: true, catalog_post_id: 9000103 });
+		});
+
+		it('FX-K2: announces the link in a region that was already there (WCAG 4.1.3)', async () => {
+			await mount_collect(fake_site({ catalog: { '9000002': 9000103 } }));
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			await add_and_confirm();
+			const before = live_regions();
+			button_named(/^link to the existing record$/i)!.click();
+			await flush(6);
+			expect_announced(before, /Linked to your library copy\./);
+		});
+
+		it('FX-K2: announces "Nothing was linked." in a region that was already there (WCAG 4.1.3)', async () => {
+			await mount_collect(fake_site({ catalog: { '9000002': 9000205 } }));
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			await add_and_confirm();
+			const before = live_regions();
+			button_named(/^link to the existing record$/i)!.click();
+			await flush(6);
+			expect_announced(before, /Nothing was linked\./);
 		});
 
 		it('FX-K2: a matched record the library lookup can’t read (a draft) is never reported linked', async () => {
