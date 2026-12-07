@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
 	FX,
+	collect_status,
+	expect_lookups_answered,
 	expect_no_provider_requests,
 	guard_requests,
 	launch_installed,
@@ -13,7 +15,6 @@ import {
 	spoken_log,
 	sr_act,
 	sr_move_to,
-	sr_press,
 	sr_type,
 	start_screen_reader,
 	stop_screen_reader,
@@ -75,30 +76,37 @@ async function open_play(page: Page): Promise<void> {
 	await expect(page.getByRole('radio', { name: 'Play' })).toBeChecked();
 }
 
+/** Type a title into a lookup field, then press the "Look it up" button that follows it. */
+async function look_up(page: Page, field: RegExp, text: string, input: string): Promise<void> {
+	await fill(page, field, text);
+	await expect(page.locator(input)).toHaveValue(text);
+	await activate(page, spoken('button', 'Look it up'));
+}
+
 async function post_play(page: Page): Promise<void> {
-	await activate(page, spoken('button', 'Post play'));
+	await activate(page, spoken('button', 'Review play'));
 	await sr_move_to(page, /^(region, )?Review before posting\b|^heading, Review before posting\b/);
 	await activate(page, spoken('button', 'Post play'));
 	await heard(page, 'Posted to');
 }
 
-test('screen reader: play (FX-A1) from the library', async ({ page }) => {
+test('screen reader: play (FX-A2) picked from the game lookup', async ({ page }) => {
 	await launch_installed(page);
 	await start_screen_reader(page);
 	await open_play(page);
 
-	await fill(page, /^searchbox, Search my library\b/, FX.W1.title);
-	await sr_press(page, 'Enter');
-	await activate(page, new RegExp(`^button, .*In your library · BGG ${FX.W1.id}`));
-	await heard(page, 'Linked to your library copy.');
+	await look_up(page, /^searchbox, Look up a game\b/, FX.W1.title, '#outpost-listen-play-media-lookup-query');
+	await activate(page, /^button, Harbor Lights \(1998\)/);
+	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W1.url);
 
 	await fill(page, /^spinbutton, Minutes played\b/, '25');
 	await post_play(page);
 
 	const post = await published_post(page);
 	expect(post.kinds).toEqual(['play']);
-	expect(post.game_ref).toMatchObject({ catalog: { post_id: FX.C1 }, ids: [{ id: FX.W1.id }], match: 'selected' });
+	expect(post.game_ref).toMatchObject({ catalog: null, ids: [{ provider: 'bgg', type: 'boardgame', id: FX.W1.id }], match: 'selected' });
 	expect(Number(post.minutes)).toBe(25);
+	await expect_lookups_answered(guards);
 });
 
 test('screen reader: add to collection (FX-K1, online) after a lookup pick', async ({ page }) => {
@@ -106,8 +114,7 @@ test('screen reader: add to collection (FX-K1, online) after a lookup pick', asy
 	await start_screen_reader(page);
 	await open_play(page);
 
-	await fill(page, /^searchbox, Look up a game\b/, 'Lone Keeper');
-	await sr_press(page, 'Enter');
+	await look_up(page, /^searchbox, Look up a game\b/, 'Lone Keeper', '#outpost-listen-play-media-lookup-query');
 	await activate(page, new RegExp(`^button, ${literal(FX.W4.title)}`));
 	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W4.url);
 
@@ -123,13 +130,14 @@ test('screen reader: link to the existing record (FX-K2)', async ({ page }) => {
 	await start_screen_reader(page);
 	await open_play(page);
 
-	await fill(page, /^searchbox, Look up a game\b/, FX.W2.title);
-	await sr_press(page, 'Enter');
+	await look_up(page, /^searchbox, Look up a game\b/, FX.W2.title, '#outpost-listen-play-media-lookup-query');
 	await activate(page, new RegExp(`^button, ${literal(FX.W2.title)} \\(2021\\)`));
 	await activate(page, spoken('button', 'Add to collection'));
 	await activate(page, spoken('button', 'Confirm'));
 	await heard(page, `is already in your collection as record ${String(FX.C3)}. Nothing was added.`);
 	await activate(page, spoken('button', 'Link to the existing record'));
+	await expect(collect_status(page).or(page.getByText('Linked to your library copy.'))).toBeVisible();
+	await expect_lookups_answered(guards);
 	await heard(page, 'Linked to your library copy.');
 
 	await post_play(page);

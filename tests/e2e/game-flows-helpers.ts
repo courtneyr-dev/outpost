@@ -130,6 +130,8 @@ export interface Guards {
 	providerHits: string[];
 	/** Requests to Outpost's /preview route, which fetches the shared page server side. */
 	previewHits: string[];
+	/** Refused answers from Outpost's lookup proxy: status and body. */
+	lookupErrors: string[];
 }
 
 /**
@@ -137,7 +139,16 @@ export interface Guards {
  * run reaches BoardGameGeek or RPGGeek even if a flow asks to.
  */
 export async function guard_requests(context: BrowserContext): Promise<Guards> {
-	const guards: Guards = { providerHits: [], previewHits: [] };
+	const guards: Guards = { providerHits: [], previewHits: [], lookupErrors: [] };
+	context.on('response', (response) => {
+		if (!response.url().includes('/wp-json/outpost/v1/lookup') || response.status() < 400) return;
+		void response
+			.text()
+			.catch(() => '')
+			.then((body) => {
+				guards.lookupErrors.push(`${String(response.status())} ${response.request().postData()?.replace(/access_token=[^&]*/, 'access_token=…') ?? ''} → ${body}`);
+			});
+	});
 	await context.route(PROVIDER_HOST, async (route) => {
 		guards.providerHits.push(route.request().url());
 		await route.abort('blockedbyclient');
@@ -147,6 +158,12 @@ export async function guard_requests(context: BrowserContext): Promise<Guards> {
 		await route.fulfill({ json: { extracted: {} } });
 	});
 	return guards;
+}
+
+/** Every lookup the composer sent was answered. */
+export async function expect_lookups_answered(guards: Guards): Promise<void> {
+	await new Promise((r) => setTimeout(r, 250));
+	expect(guards.lookupErrors, 'The lookup proxy answers every lookup the composer sends.').toEqual([]);
 }
 
 /** No request reached a game provider, from the browser or from WordPress, and nothing asked /preview. */

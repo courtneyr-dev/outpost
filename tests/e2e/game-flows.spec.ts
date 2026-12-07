@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
 	FX,
 	collect_status,
+	expect_lookups_answered,
 	expect_no_provider_requests,
 	game_lookup,
 	guard_requests,
@@ -96,12 +97,14 @@ test('play (FX-A1): a play of an owned game, picked from the library, posts with
 	await library.button.tap();
 	await page.getByRole('button', { name: new RegExp(`In your library · BGG ${FX.W1.id}$`) }).tap();
 	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
+	// The library row names BGG 9000001; the composer asks the lookup proxy for that ID.
+	await expect_lookups_answered(guards);
 	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W1.url);
 	await expect(page.locator('#outpost-listen-watch-title')).toHaveValue(FX.W1.title);
 
 	await page.getByLabel('Date played').fill('2026-12-05');
 	await page.getByLabel('Minutes played').fill('50');
-	await page.getByRole('button', { name: 'Post play' }).tap();
+	await page.getByRole('button', { name: 'Review play' }).tap();
 	const review = page.getByRole('region', { name: 'Review before posting' });
 	await expect(review).toBeVisible();
 	await review.getByRole('button', { name: 'Post play' }).tap();
@@ -117,6 +120,42 @@ test('play (FX-A1): a play of an owned game, picked from the library, posts with
 	expect(post.date).toBe('2026-12-05');
 	expect(Number(post.minutes)).toBe(50);
 	expect(writer_state().calls, 'A play of an owned game writes nothing to the catalog.').toEqual([]);
+});
+
+test('play (FX-A2): a play picked from the game lookup posts with its game_ref and no ownership claim', async ({ page }) => {
+	await launch_installed(page);
+	await page.getByRole('button', { name: /^Doing/ }).tap();
+	await page.getByRole('radio', { name: 'Play' }).check();
+
+	const lookup = game_lookup(page);
+	await lookup.input.fill(FX.W1.title);
+	await lookup.button.tap();
+	await page.getByRole('button', { name: /^Harbor Lights \(1998\)/ }).tap();
+	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W1.url);
+	await expect(page.locator('#outpost-listen-watch-title')).toHaveValue(FX.W1.title);
+
+	await page.getByLabel('Date played').fill('2026-12-06');
+	await page.getByLabel('Minutes played').fill('45');
+	await page.getByRole('button', { name: 'Add player' }).tap();
+	await page.getByLabel('Player 1 name', { exact: true }).fill('Fixture Player A');
+	await page.getByRole('button', { name: 'Review play' }).tap();
+	const review = page.getByRole('region', { name: 'Review before posting' });
+	await expect(review).toContainText('Fixture Player A');
+	await review.getByRole('button', { name: 'Post play' }).tap();
+
+	const post = await published_post(page);
+	expect(post.kinds).toEqual(['play']);
+	expect(post.game_ref).toMatchObject({
+		ids: [{ provider: 'bgg', type: 'boardgame', id: FX.W1.id }],
+		catalog: null,
+		match: 'selected',
+		snapshot: { title: FX.W1.title, url: `https://boardgamegeek.com/boardgame/${FX.W1.id}`, year: '1998' },
+	});
+	expect(post.date).toBe('2026-12-06');
+	expect(Number(post.minutes)).toBe(45);
+	expect(post.players).toEqual([{ name: 'Fixture Player A', score: '' }]);
+	expect(writer_state().calls, 'Posting a play writes nothing to the catalog.').toEqual([]);
+	await expect_lookups_answered(guards);
 });
 
 test('add to collection (FX-K1) offline: the confirmed write queues, survives an offline relaunch from the service worker cache, and its retry returns the first draft', async ({ page, context }) => {
@@ -202,9 +241,12 @@ test('add to collection (FX-K2): a game the catalog holds offers "Link to the ex
 		`“${FX.W2.title}” is already in your collection as record ${String(FX.C3)}. Nothing was added.`,
 	);
 	await page.getByRole('button', { name: 'Link to the existing record' }).tap();
+	// Linking reads record 9000103 back through the lookup proxy by post ID.
+	await expect(collect_status(page).or(page.getByText('Linked to your library copy.'))).toBeVisible();
+	await expect_lookups_answered(guards);
 	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
 
-	await page.getByRole('button', { name: 'Post play' }).tap();
+	await page.getByRole('button', { name: 'Review play' }).tap();
 	await page.getByRole('region', { name: 'Review before posting' }).getByRole('button', { name: 'Post play' }).tap();
 	const post = await published_post(page);
 	expect(post.kinds).toEqual(['play']);

@@ -20,6 +20,9 @@
  *   IDs only; it writes no post.
  * - `GET /post-kinds-indieweb/v1/lookup/game` answers from the fixture
  *   table for title searches, `source=bgg&id=` and `source=local`.
+ * - Like Post Kinds' Micropub_Content_Builder, an empty Micropub `content`
+ *   gets a short card citing the kind's URL, so kind-only posts (a wish)
+ *   aren't refused by WordPress as empty.
  * - Any outbound request to a game provider is refused and recorded in the
  *   `outpost_e2e_blocked_requests` option, which the specs read back.
  *
@@ -355,6 +358,7 @@ namespace {
 	add_action( 'init', 'outpost_e2e_pkiw_register', 5 );
 	add_action( 'rest_api_init', 'outpost_e2e_pkiw_routes' );
 	add_action( 'after_micropub', 'outpost_e2e_pkiw_assign_kind', 30, 2 );
+	add_filter( 'micropub_post_content', 'outpost_e2e_pkiw_fill_empty_content', 20, 2 );
 	add_filter( 'pre_http_request', 'outpost_e2e_block_providers', 1, 3 );
 
 	/**
@@ -495,6 +499,29 @@ namespace {
 		if ( null !== $kind ) {
 			wp_set_object_terms( (int) $args['ID'], $kind, 'kind' );
 		}
+	}
+
+	/**
+	 * Give a kind-only Micropub post a short card, as Post Kinds does.
+	 *
+	 * @param mixed $post_content Content from the request.
+	 * @param mixed $input        Micropub input.
+	 * @return string
+	 */
+	function outpost_e2e_pkiw_fill_empty_content( $post_content, $input ): string {
+		$post_content = (string) $post_content;
+		if ( '' !== trim( $post_content ) || ! is_array( $input ) ) {
+			return $post_content;
+		}
+		$properties = is_array( $input['properties'] ?? null ) ? $input['properties'] : $input;
+		foreach ( array( 'wish-of', 'wishlist-of', 'acquisition-of', 'play-of', 'item' ) as $property ) {
+			$value = $properties[ $property ] ?? null;
+			$value = is_array( $value ) ? ( $value[0] ?? null ) : $value;
+			if ( is_string( $value ) && '' !== $value ) {
+				return '<p><a class="u-' . esc_attr( $property ) . '" href="' . esc_url( $value ) . '">' . esc_html( $value ) . '</a></p>';
+			}
+		}
+		return $post_content;
 	}
 
 	/**

@@ -3,11 +3,11 @@ import {
 	FX,
 	choose_radio,
 	collect_status,
+	expect_lookups_answered,
 	expect_no_provider_requests,
 	game_lookup,
 	guard_requests,
 	launch_installed,
-	library_lookup,
 	literal,
 	published_post,
 	reset_server_state,
@@ -53,20 +53,19 @@ async function open_play(page: Page): Promise<void> {
 }
 
 async function post_play(page: Page): Promise<void> {
-	await press_on(page, 'Post play');
+	await press_on(page, 'Review play');
 	const review = page.getByRole('region', { name: 'Review before posting' });
 	await expect(review).toBeVisible();
 	await tab_to(page, review.getByRole('button', { name: 'Post play' }));
 	await page.keyboard.press('Enter');
 }
 
-test('keyboard: play (FX-A1) from the library', async ({ page }) => {
+test('keyboard: play (FX-A2) picked from the game lookup', async ({ page }) => {
 	await open_play(page);
-	const library = library_lookup(page);
-	await type_into(page, library.input, FX.W1.title);
+	const lookup = game_lookup(page);
+	await type_into(page, lookup.input, FX.W1.title);
 	await page.keyboard.press('Enter');
-	await press_on(page, new RegExp(`In your library · BGG ${FX.W1.id}$`));
-	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
+	await press_on(page, /^Harbor Lights \(1998\)/);
 	await expect(page.locator('#outpost-listen-target')).toHaveValue(FX.W1.url);
 
 	await type_into(page, page.getByLabel('Minutes played'), '35');
@@ -75,9 +74,10 @@ test('keyboard: play (FX-A1) from the library', async ({ page }) => {
 
 	const post = await published_post(page);
 	expect(post.kinds).toEqual(['play']);
-	expect(post.game_ref).toMatchObject({ catalog: { post_id: FX.C1 }, ids: [{ id: FX.W1.id }], match: 'selected' });
+	expect(post.game_ref).toMatchObject({ catalog: null, ids: [{ provider: 'bgg', type: 'boardgame', id: FX.W1.id }], match: 'selected' });
 	expect(post.date).toBe(date);
 	expect(Number(post.minutes)).toBe(35);
+	await expect_lookups_answered(guards);
 });
 
 test('keyboard: add to collection (FX-K1, online) after a lookup pick', async ({ page }) => {
@@ -116,6 +116,8 @@ test('keyboard: link to the existing record (FX-K2)', async ({ page }) => {
 	await press_on(page, 'Confirm');
 	await expect(collect_status(page)).toContainText(`record ${String(FX.C3)}. Nothing was added.`);
 	await press_on(page, 'Link to the existing record');
+	await expect(collect_status(page).or(page.getByText('Linked to your library copy.'))).toBeVisible();
+	await expect_lookups_answered(guards);
 	await expect(page.getByText('Linked to your library copy.')).toBeVisible();
 
 	await post_play(page);
