@@ -33,6 +33,8 @@ export interface FakeSite {
 	writes: () => SentRequest[];
 	/** Drafts created, by post ID. */
 	drafts: Map<number, URLSearchParams>;
+	/** BGG ID → catalog record. Delete a key to stand in for a deleted record. */
+	catalog: Map<string, number>;
 	options: FakeSiteOptions;
 }
 
@@ -49,6 +51,7 @@ export function fake_site(options: FakeSiteOptions = {}): FakeSite {
 	const site: FakeSite = {
 		sent,
 		drafts,
+		catalog,
 		options,
 		writes: () => sent.filter((r) => new URL(r.url, 'https://example.test').pathname === '/wp-json/outpost/v1/collection'),
 		fetch: (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {

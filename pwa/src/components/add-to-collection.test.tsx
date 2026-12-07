@@ -181,10 +181,30 @@ describe('AddToCollection', () => {
 		expect(site.drafts.size).toBe(0);
 	});
 
+	it('FX-K2 without a link handler: offers no link and never reports one', async () => {
+		const site = fake_site({ catalog: { '9000002': C3 } });
+		await mount(FX_W2, site);
+		button('Add to collection')!.click();
+		await settle();
+		button('Confirm')!.click();
+		await settle();
+
+		expect(status_text()).toBe('“Harbor Lights” is already in your collection as record 9000103. Nothing was added.');
+		expect(labels()).toEqual(['Add a new copy']);
+
+		button('Add a new copy')!.click();
+		await settle();
+		button('Cancel')!.click();
+		await settle();
+		expect(labels()).toEqual(['Add a new copy']);
+		expect(root.textContent).not.toContain('Linked');
+		expect(site.drafts.size).toBe(0);
+	});
+
 	it('FX-K2: a new copy needs its own confirmation and keeps the UUID', async () => {
 		const site = fake_site({ catalog: { '9000002': C3 } });
 		const uuids = counted_uuids();
-		await mount(FX_W2, site, { uuids });
+		await mount(FX_W2, site, { uuids, onLink: () => undefined });
 		button('Add to collection')!.click();
 		await settle();
 		button('Confirm')!.click();

@@ -241,6 +241,29 @@ describe('collect_or_queue and replay', () => {
 		expect(site.writes()[0]!.body.has('new_copy')).toBe(false);
 	});
 
+	it('FX-K2 on replay: the write leaves the queue, so deleting the matched record and flushing again creates nothing', async () => {
+		const site = fake_site({ offline: true, catalog: { '9000002': C3 } });
+		await collect_or_queue({ request: collect_request(FX_W2, K2_UUID), me: ME, accessToken: TOKEN }, site, queue);
+		site.options.offline = false;
+
+		const [held] = await flush({ fetch: site.fetch }, queue, { tokenStore: tokens });
+		expect(held?.collect).toBeUndefined();
+		expect(held?.collectMatch).toEqual({ postId: C3, title: 'Harbor Lights' });
+		expect(held?.retryable).toBe(false);
+		expect(site.writes()).toHaveLength(1);
+
+		// The person deletes record 9000103; the confirm they gave before seeing the match must not come back.
+		site.catalog.delete('9000002');
+		const left = await flush({ fetch: site.fetch }, queue, { tokenStore: tokens });
+		const again = await flush({ fetch: site.fetch }, queue, { tokenStore: tokens });
+
+		expect(site.writes()).toHaveLength(1);
+		expect(site.drafts.size).toBe(0);
+		expect(left).toHaveLength(1);
+		expect(again[0]?.collect).toBeUndefined();
+		expect(again[0]?.lastError).toContain(String(C3));
+	});
+
 	it('a closed gate is shown, not queued', async () => {
 		const site = fake_site({ gate: { code: 'pkiw_catalog_writes_off', message: 'off' } });
 		await expect(
