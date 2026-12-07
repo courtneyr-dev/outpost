@@ -622,6 +622,11 @@ namespace {
 			'bgg_id' => $id,
 			'title'  => $work['title'],
 			'year'   => $work['year'],
+			// Real Post Kinds 44836100 puts `url` in ID answers but not in
+			// BGG title search rows (`lookup_game`), so a lookup pick there
+			// leaves the game URL empty. G27 (fix/bgg-search-row-url) adds
+			// it. If G27 lands without `url`, drop it from search rows here:
+			// FX-A2, FX-K1 and FX-K2 pass only because of it.
 			'url'    => $work['url'],
 			'cover'  => '',
 		);
