@@ -158,8 +158,8 @@ export interface PlayReviewProps {
 
 /**
  * What goes public and what stays private, shown before the play posts.
- * The lines come from the composer's current state, so they match what
- * Confirm sends.
+ * ListenMode builds the public lines with `describe_public_play()` from the
+ * same Micropub properties and session payload Confirm sends.
  */
 export function PlayReview({ publicItems, players, confirmLabel, busy, onEdit }: PlayReviewProps) {
 	const named = players.filter((p) => p.name.trim() !== '' || p.score.trim() !== '');

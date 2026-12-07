@@ -15,14 +15,16 @@
  * post itself.
  *
  * Outpost maps no game metadata. Provider IDs and citation URLs come from
- * `PKIW\Game_Ref`, and a catalog reference is kept only when
- * `PKIW\Integrations\Games_Collector::readable_record()` returns the record.
- * Outpost never reads a `gc_game` post or `_gc_` meta, and never writes one.
+ * `PKIW\Game_Ref`. A catalog reference is kept only when
+ * `PKIW\Integrations\Games_Collector::readable_record()` returns the record
+ * and the record's Post Kinds lookup row names the same work as the game's
+ * IDs. Outpost reads only the title of the record Post Kinds returns, never
+ * `_gc_` meta, and writes no `gc_game` post or meta.
  *
  * Contract:
  *   POST /wp-json/outpost/v1/play-session   { id, session (JSON), access_token? }
  *   → 200 { saved: true, match, catalog }
- *   → 400 invalid_session / invalid_catalog
+ *   → 400 invalid_session / invalid_catalog / outpost_catalog_mismatch
  *   → 403 outpost_play_unavailable    the post is missing, not a play, or not editable
  *   → 501 outpost_play_session_unsupported   Post Kinds can't store session meta
  *
@@ -161,15 +163,24 @@ final class Outpost_Play_Session_Endpoint {
 			return $session;
 		}
 
+		$ids = self::game_ids( $session['game']['url'] );
+
 		$catalog = null;
 		if ( null !== $session['game']['catalog_post_id'] ) {
-			$catalog = self::catalog_reference( $session['game']['catalog_post_id'] );
-			if ( null === $catalog ) {
+			$record = self::catalog_record( $session['game']['catalog_post_id'] );
+			if ( null === $record ) {
 				return self::error( 'invalid_catalog', __( 'That library record isn’t available. Pick the game again.', 'outpost-mobile-publishing' ), 400 );
 			}
+			if ( ! self::record_names_work( $record, $ids ) ) {
+				return self::error( 'outpost_catalog_mismatch', __( 'That library record is a different game from the one this play names. Pick the game again.', 'outpost-mobile-publishing' ), 400 );
+			}
+			$catalog = array(
+				'plugin'  => (string) constant( self::GAME_REF_CLASS . '::CATALOG_PLUGIN' ),
+				'post_id' => $record->ID,
+			);
 		}
 
-		$game_ref = self::game_ref( $session['game'], $catalog );
+		$game_ref = self::game_ref( $session['game'], $catalog, $ids );
 
 		$meta = array( self::GAME_REF_KEY => $game_ref );
 		if ( '' !== $session['date'] ) {
@@ -330,24 +341,71 @@ final class Outpost_Play_Session_Endpoint {
 	}
 
 	/**
-	 * The catalog reference for a record Post Kinds says the user may read.
+	 * A catalog record Post Kinds says the user may read, or null.
 	 *
 	 * @param int $post_id Catalog record ID the author picked.
-	 * @return array{plugin: string, post_id: int}|null
+	 * @return WP_Post|null
 	 */
-	private static function catalog_reference( int $post_id ): ?array {
+	private static function catalog_record( int $post_id ): ?WP_Post {
 		$integration = '\PKIW\Integrations\Games_Collector';
 		if ( ! class_exists( $integration ) || ! is_callable( array( $integration, 'readable_record' ) ) ) {
 			return null;
 		}
 		$record = call_user_func( array( $integration, 'readable_record' ), $post_id );
-		if ( ! $record instanceof WP_Post ) {
-			return null;
+		return $record instanceof WP_Post ? $record : null;
+	}
+
+	/**
+	 * Whether a catalog record is a copy of the game the play names.
+	 *
+	 * Reads the record's lookup row from Post Kinds, the same row the
+	 * composer's library search showed, and compares its provider ID with
+	 * the IDs Post Kinds normalized from the game URL. A record that names
+	 * no ID matches only a game with none. A record the title search doesn't
+	 * return can't be checked, so it doesn't match.
+	 *
+	 * @param WP_Post                                                   $record Readable catalog record.
+	 * @param list<array{provider: string, type: string, id: string}> $ids    Game IDs from Post Kinds.
+	 * @return bool
+	 */
+	private static function record_names_work( WP_Post $record, array $ids ): bool {
+		$integration = '\PKIW\Integrations\Games_Collector';
+		if ( ! is_callable( array( $integration, 'search' ) ) ) {
+			return false;
 		}
-		return array(
-			'plugin'  => (string) constant( self::GAME_REF_CLASS . '::CATALOG_PLUGIN' ),
-			'post_id' => $post_id,
-		);
+		$rows = call_user_func( array( $integration, 'search' ), $record->post_title );
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$catalog = is_array( $row ) && is_array( $row['catalog'] ?? null ) ? $row['catalog'] : array();
+			if ( (int) ( $catalog['post_id'] ?? 0 ) !== $record->ID ) {
+				continue;
+			}
+			$provider    = (string) ( $row['provider'] ?? '' );
+			$provider_id = (string) ( $row['provider_id'] ?? '' );
+			if ( '' === $provider_id ) {
+				return array() === $ids;
+			}
+			foreach ( $ids as $id ) {
+				if ( $provider === $id['provider'] && $provider_id === $id['id'] ) {
+					return true;
+				}
+			}
+			return false;
+		}
+		return false;
+	}
+
+	/**
+	 * The game's IDs, as Post Kinds normalizes its URL.
+	 *
+	 * @param string $url Game URL, or ''.
+	 * @return list<array{provider: string, type: string, id: string}>
+	 */
+	private static function game_ids( string $url ): array {
+		if ( '' === $url ) {
+			return array();
+		}
+		$id = call_user_func( array( self::GAME_REF_CLASS, 'normalize_id' ), $url );
+		return is_array( $id ) ? array( $id ) : array();
 	}
 
 	/**
@@ -363,17 +421,10 @@ final class Outpost_Play_Session_Endpoint {
 	 *
 	 * @param array{url: string, title: string, year: string, cover_url: string, picked: bool, catalog_post_id: int|null} $game    Validated game fields.
 	 * @param array{plugin: string, post_id: int}|null                                                                   $catalog Catalog reference, or null.
+	 * @param list<array{provider: string, type: string, id: string}>                                                   $ids     Game IDs from Post Kinds.
 	 * @return array{ids: list<array{provider: string, type: string, id: string}>, catalog: array{plugin: string, post_id: int}|null, classification: string, snapshot: array<string, string>, match: string, expands: null, standalone: bool}
 	 */
-	private static function game_ref( array $game, ?array $catalog ): array {
-		$ids = array();
-		if ( '' !== $game['url'] ) {
-			$id = call_user_func( array( self::GAME_REF_CLASS, 'normalize_id' ), $game['url'] );
-			if ( is_array( $id ) ) {
-				$ids[] = $id;
-			}
-		}
-
+	private static function game_ref( array $game, ?array $catalog, array $ids ): array {
 		$citation = array() !== $ids ? (string) call_user_func( array( self::GAME_REF_CLASS, 'citation_url' ), $ids[0] ) : '';
 
 		if ( $game['picked'] ) {
