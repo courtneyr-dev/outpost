@@ -5,7 +5,8 @@
  * Kinds `2f979840`'s writer behind it: the status route reports the first
  * closed gate; a write keys on rule 4 `(client UUID, first ID)`, returns
  * `existing` for a repeated key, `match` (writing nothing) when a BGG
- * boardgame or expansion ID is already in the catalog and no copy was
+ * boardgame or expansion ID (as `bgg:type:N` or a BoardGameGeek URL, which
+ * Post Kinds' `Game_Ref` normalizes) is already in the catalog and no copy was
  * confirmed, and `pkiw_catalog_busy` while `busy` is above zero.
  *
  * Synthetic IDs only (Games Collector contract D6). Imported by tests only.
@@ -81,7 +82,9 @@ export function fake_site(options: FakeSiteOptions = {}): FakeSite {
 			const key = (body.get('client_uuid') ?? '').toLowerCase() + '|' + first;
 			const known = keys.get(key);
 			if (known !== undefined) return json(200, { status: 'existing', postId: known });
-			const bgg = /^bgg:(?:boardgame|boardgameexpansion):([1-9][0-9]*)$/.exec(first)?.[1];
+			const bgg =
+				/^bgg:(?:boardgame|boardgameexpansion):([1-9][0-9]*)$/.exec(first)?.[1] ??
+				/^https:\/\/(?:www\.)?boardgamegeek\.com\/(?:boardgame|boardgameexpansion)\/([1-9][0-9]*)(?:\/|$)/.exec(first)?.[1];
 			const held = bgg !== undefined ? catalog.get(bgg) : undefined;
 			if (held !== undefined && body.get('new_copy') !== 'true') return json(200, { status: 'match', postId: held });
 			const id = next_id++;

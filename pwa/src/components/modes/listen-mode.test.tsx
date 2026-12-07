@@ -10,6 +10,9 @@ import { stash_share_target } from '../../lib/share-target';
 import type { ComposerConfig } from '../../lib/composer-config';
 import { write_draft } from '../../lib/drafts';
 import type { PlaySessionEnvironment } from '../../lib/play-session';
+import { IDBFactory } from 'fake-indexeddb';
+import { fake_site, type FakeSite } from '../../lib/collection-fake-site';
+import type { CollectionStorage } from '../../lib/collection';
 
 // T10-S3-03: count every source-preview call, whichever environment it uses.
 vi.mock('../../lib/preview', async (importOriginal) => {
@@ -1311,4 +1314,172 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 		expect(error).toMatch(/can’t tell whether the play posted/);
 		expect(error).not.toMatch(/wasn’t posted/);
 	});
+
+	// OUT-COLLECT-MOUNT: add-to-collection after a lookup pick. FX-W2 is held
+	// by FX-C3 (9000103) in a "held" catalog; the fake site stands in for
+	// Outpost's collection routes and Post Kinds' writer, so nothing leaves.
+	describe('add to collection (OUT-COLLECT-MOUNT)', () => {
+		let collection: FakeSite;
+		let collect_store: Map<string, string>;
+
+		function collection_storage(): CollectionStorage {
+			return {
+				getItem: (key) => collect_store.get(key) ?? null,
+				setItem: (key, value) => {
+					collect_store.set(key, value);
+				},
+			};
+		}
+
+		beforeEach(() => {
+			collect_store = new Map();
+		});
+
+		async function mount_collect(site: FakeSite, session: PlaySessionEnvironment = session_env()): Promise<void> {
+			collection = site;
+			render(
+				<ListenMode
+					token={mock_token}
+					micropubEnv={play_env()}
+					composerConfig={config()}
+					mediaLookupEnv={lookup_env()}
+					playSessionEnv={session}
+					collectionEnv={{ fetch: site.fetch, storage: collection_storage() }}
+					collectionQueueEnv={{ indexedDB: new IDBFactory() }}
+				/>,
+				root,
+			);
+			variant_radios()
+				.find((r) => r.value === 'play')
+				?.click();
+			await flush(3);
+		}
+
+		function collect_panel(): HTMLElement | null {
+			return root.querySelector('.outpost-add-to-collection');
+		}
+
+		async function add_and_confirm(): Promise<void> {
+			button_named(/^add to collection$/i)!.click();
+			await flush(2);
+			button_named(/^confirm$/i)!.click();
+			await flush(6);
+		}
+
+		it('is offered after a provider pick, not after a library pick or a typed URL', async () => {
+			await mount_collect(fake_site());
+			expect(collect_panel()).toBeNull();
+
+			set_value(input_for('outpost-listen-target'), W1_URL);
+			set_value(input_for('outpost-listen-watch-title'), 'Harbor Lights');
+			await flush(3);
+			expect(collect_panel()).toBeNull();
+
+			await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+			expect(collect_panel()).toBeNull();
+
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			expect(collect_panel()).not.toBeNull();
+			expect(button_named(/^add to collection$/i)).toBeDefined();
+			expect(collection.writes()).toEqual([]);
+		});
+
+		it('adds a draft with the game URL for Post Kinds to read, and the play publishes the same post', async () => {
+			await mount_collect(fake_site());
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			await review_and_post();
+			const without_add = posted_bodies[0];
+
+			render(null, root);
+			session_bodies = [];
+			posted_bodies = [];
+			await mount_collect(fake_site());
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			await add_and_confirm();
+
+			const writes = collection.writes();
+			expect(writes).toHaveLength(1);
+			expect(writes[0]!.body.get('title')).toBe('Harbor Lights');
+			expect(JSON.parse(writes[0]!.body.get('game_ref') ?? '{}')).toEqual({ ids: [W2_URL] });
+			expect([...writes[0]!.body.keys()].filter((k) => k.startsWith('facts'))).toEqual([]);
+			expect(collection.drafts.size).toBe(1);
+			expect(collect_panel()?.textContent ?? '').toContain('Added “Harbor Lights” to your collection as draft record 9000201.');
+
+			await review_and_post();
+			expect(posted_bodies).toHaveLength(1);
+			expect(posted_bodies[0]).toBe(without_add);
+			expect(saved_session().game).toMatchObject({ url: W2_URL, picked: true, catalog_post_id: null });
+		});
+
+		it('FX-K2: "Link to the existing record" links the play to FX-C3 through the catalog reference', async () => {
+			await mount_collect(fake_site({ catalog: { '9000002': 9000103 } }));
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			await add_and_confirm();
+			expect(collect_panel()?.textContent ?? '').toContain('already in your collection as record 9000103');
+
+			lookup_bodies = [];
+			button_named(/^link to the existing record$/i)!.click();
+			await flush(6);
+
+			expect(lookup_bodies).toHaveLength(1);
+			expect(lookup_bodies[0]!.get('source')).toBe('local');
+			expect(lookup_bodies[0]!.get('id')).toBe('9000103');
+			expect(root.textContent).toMatch(/linked to your library copy/i);
+			expect(collect_panel()).toBeNull();
+			expect(collection.writes()).toHaveLength(1);
+			expect(collection.drafts.size).toBe(0);
+
+			await review_and_post();
+			expect(saved_session().game).toMatchObject({ url: W2_URL, picked: true, catalog_post_id: 9000103 });
+		});
+
+		it('FX-K2: a matched record the library lookup can’t read (a draft) is never reported linked', async () => {
+			await mount_collect(fake_site({ catalog: { '9000002': 9000205 } }));
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			await add_and_confirm();
+			button_named(/^link to the existing record$/i)!.click();
+			await flush(6);
+
+			const panel = collect_panel()?.textContent ?? '';
+			expect(panel).toContain('Record 9000205 isn’t published in your library, so this play can’t link it. Nothing was linked.');
+			expect(root.textContent).not.toMatch(/linked to record|linked to your library copy/i);
+			expect(button_named(/^link to the existing record$/i)).toBeUndefined();
+
+			await review_and_post();
+			expect(saved_session().game).toMatchObject({ url: W2_URL, catalog_post_id: null });
+		});
+
+		it('locks the game, the lookups and the session fields while a session retry waits, and hides add-to-collection', async () => {
+			const failing: PlaySessionEnvironment = {
+				fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					session_bodies.push(new URLSearchParams(String(init?.body ?? '')));
+					return new Response(JSON.stringify({ code: 'x', message: 'Server says no.' }), { status: 500 });
+				},
+			};
+			await mount_collect(fake_site(), failing);
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			await add_player(0, 'Fixture Player A', '12');
+			expect(collect_panel()).not.toBeNull();
+
+			await review_and_post();
+			expect(button_named(/save session details again/i)).toBeDefined();
+
+			for (const id of [
+				'outpost-listen-target',
+				'outpost-listen-watch-title',
+				'outpost-listen-library-media-lookup-query',
+				'outpost-listen-play-media-lookup-query',
+				'outpost-play-date',
+				'outpost-play-minutes',
+				'outpost-play-player-0-name',
+				'outpost-play-player-0-score',
+			]) {
+				expect(input_for(id).disabled, id).toBe(true);
+			}
+			expect(button_named(/add player/i)?.disabled).toBe(true);
+			expect(collect_panel()).toBeNull();
+			expect(collection.writes()).toEqual([]);
+		});
+	});
+
 });
