@@ -88,6 +88,17 @@ final class Outpost_Collection_Endpoint {
 		'age'         => 'min_age',
 	);
 
+	/**
+	 * Facts the caller can't send once Post Kinds answered for a BGG ID: a
+	 * value Post Kinds answered 0 for stays empty instead of taking the
+	 * caller's (so BGG 45/0 never becomes `45-30`).
+	 */
+	private const LOOKUP_ONLY = array(
+		'age'      => true,
+		'min_time' => true,
+		'max_time' => true,
+	);
+
 	/** Cap on the JSON `game_ref` field, in bytes. */
 	private const GAME_REF_MAX_BYTES = 8192;
 
@@ -245,7 +256,9 @@ final class Outpost_Collection_Endpoint {
 		if ( is_wp_error( $looked_up ) ) {
 			return $looked_up;
 		}
-		$facts = array_merge( $facts, $looked_up );
+		if ( null !== $looked_up ) {
+			$facts = array_merge( array_diff_key( $facts, self::LOOKUP_ONLY ), $looked_up );
+		}
 
 		$new_copy = in_array( $request->get_param( 'new_copy' ), array( true, 'true', '1', 1 ), true );
 
@@ -319,17 +332,17 @@ final class Outpost_Collection_Endpoint {
 	 *
 	 * Reads each `ids` entry through Post Kinds' `Game_Ref::normalize_id()`
 	 * and takes the first `bgg` ID. Without Post Kinds' normalizer or a BGG
-	 * ID there is nothing to look up, and the answer is empty. Otherwise the
+	 * ID there is nothing to look up, and the answer is null. Otherwise the
 	 * ID goes to Post Kinds' `/lookup/game` route through `rest_do_request()`,
 	 * as the current user; only whole numbers above zero are kept.
 	 *
 	 * @param array<string, mixed> $game_ref Decoded game reference.
-	 * @return array<string, int>|WP_Error Facts by the writer's names, or why Post Kinds didn't answer.
+	 * @return array<string, int>|WP_Error|null Facts by the writer's names, why Post Kinds didn't answer, or null without a lookup.
 	 */
 	private static function lookup_facts( array $game_ref ) {
 		$bgg_id = self::bgg_id( $game_ref );
 		if ( '' === $bgg_id ) {
-			return array();
+			return null;
 		}
 
 		$inner = new WP_REST_Request( 'GET', self::LOOKUP_ROUTE );
