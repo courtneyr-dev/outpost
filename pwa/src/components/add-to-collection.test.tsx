@@ -3,15 +3,15 @@
  *
  * Fixtures (Games Collector contract §9, synthetic IDs from 9000001): FX-W4
  * bgg:boardgameexpansion:9000004; FX-W2 bgg:boardgame:9000002, held by
- * FX-C3 (9000103). The fake site stands in for Outpost's routes and Post
- * Kinds' writer; no request leaves the test.
+ * FX-C3 (9000103); FX-W6 Kitchen Table Dice, no IDs. The fake site stands
+ * in for Outpost's routes and Post Kinds' writer; no request leaves the test.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render } from 'preact';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { AddToCollection } from './add-to-collection';
-import type { CollectGame } from '../lib/collection';
+import type { CollectGame, CollectionStorage } from '../lib/collection';
 import { list, type OfflineQueueEnvironment } from '../lib/offline-queue';
 import { fake_site, type FakeSite } from '../lib/collection-fake-site';
 
@@ -28,14 +28,29 @@ const FX_W2: CollectGame = {
 	gameRef: { ids: ['bgg:boardgame:9000002'] },
 	facts: { min_players: 1, max_players: 5 },
 };
+const FX_W6: CollectGame = { title: 'Kitchen Table Dice', gameRef: { ids: [] } };
 
 let root: HTMLDivElement;
 let queue: OfflineQueueEnvironment;
+/** The tab's sessionStorage, fresh for each test. */
+let store: CollectionStorage & { items: Map<string, string> };
+
+function memory_storage(): CollectionStorage & { items: Map<string, string> } {
+	const items = new Map<string, string>();
+	return {
+		items,
+		getItem: (key) => items.get(key) ?? null,
+		setItem: (key, value) => {
+			items.set(key, value);
+		},
+	};
+}
 
 beforeEach(() => {
 	root = document.createElement('div');
 	document.body.appendChild(root);
 	queue = { indexedDB: new IDBFactory() };
+	store = memory_storage();
 });
 
 afterEach(() => {
@@ -75,7 +90,12 @@ function counted_uuids(): { make: () => string; made: string[] } {
 async function mount(
 	game: CollectGame,
 	site: FakeSite,
-	extra: { onLink?: (id: number) => void; uuids?: ReturnType<typeof counted_uuids> } = {},
+	extra: {
+		onLink?: (id: number) => Promise<string | null>;
+		uuids?: ReturnType<typeof counted_uuids>;
+		activityKey?: string;
+		disabled?: boolean;
+	} = {},
 ): Promise<void> {
 	render(
 		<AddToCollection
@@ -83,7 +103,13 @@ async function mount(
 			me={ME}
 			accessToken={TOKEN}
 			{...(extra.onLink ? { onLink: extra.onLink } : {})}
-			env={extra.uuids ? { fetch: site.fetch, randomUUID: extra.uuids.make } : { fetch: site.fetch }}
+			{...(extra.activityKey !== undefined ? { activityKey: extra.activityKey } : {})}
+			{...(extra.disabled !== undefined ? { disabled: extra.disabled } : {})}
+			env={
+				extra.uuids
+					? { fetch: site.fetch, randomUUID: extra.uuids.make, storage: store }
+					: { fetch: site.fetch, storage: store }
+			}
 			queueEnv={queue}
 		/>,
 		root,
@@ -163,7 +189,12 @@ describe('AddToCollection', () => {
 	it('FX-K2: a match offers "Link to the existing record" first and writes nothing', async () => {
 		const site = fake_site({ catalog: { '9000002': C3 } });
 		const linked: number[] = [];
-		await mount(FX_W2, site, { onLink: (id) => linked.push(id) });
+		await mount(FX_W2, site, {
+			onLink: (id) => {
+				linked.push(id);
+				return Promise.resolve(null);
+			},
+		});
 		button('Add to collection')!.click();
 		await settle();
 		button('Confirm')!.click();
@@ -204,7 +235,7 @@ describe('AddToCollection', () => {
 	it('FX-K2: a new copy needs its own confirmation and keeps the UUID', async () => {
 		const site = fake_site({ catalog: { '9000002': C3 } });
 		const uuids = counted_uuids();
-		await mount(FX_W2, site, { uuids, onLink: () => undefined });
+		await mount(FX_W2, site, { uuids, onLink: () => Promise.resolve(null) });
 		button('Add to collection')!.click();
 		await settle();
 		button('Confirm')!.click();
@@ -275,6 +306,102 @@ describe('AddToCollection', () => {
 		expect(status_calls).toBe(2);
 		expect(status_text()).not.toContain('late and stale');
 		expect(labels()).toEqual(['Add to collection']);
+	});
+
+	it('FX-K2: a link the host refuses shows its reason, never "Linked", and drops the link button', async () => {
+		const site = fake_site({ catalog: { '9000002': C3 } });
+		const asked: number[] = [];
+		const reason = 'Record 9000103 isn’t published in your library, so this play can’t link it. Nothing was linked.';
+		await mount(FX_W2, site, {
+			onLink: (id) => {
+				asked.push(id);
+				return Promise.resolve(reason);
+			},
+		});
+		button('Add to collection')!.click();
+		await settle();
+		button('Confirm')!.click();
+		await settle();
+		button('Link to the existing record')!.click();
+		await settle();
+
+		expect(asked).toEqual([C3]);
+		expect(status_text()).toBe(reason);
+		expect(root.textContent).not.toContain('Linked to record');
+		expect(labels()).toEqual(['Add a new copy']);
+		expect(site.writes()).toHaveLength(1);
+		expect(site.drafts.size).toBe(0);
+	});
+
+	it('FX-K2: a link handler that throws reports that nothing was linked', async () => {
+		const site = fake_site({ catalog: { '9000002': C3 } });
+		await mount(FX_W2, site, { onLink: () => Promise.reject(new Error('lookup down')) });
+		button('Add to collection')!.click();
+		await settle();
+		button('Confirm')!.click();
+		await settle();
+		button('Link to the existing record')!.click();
+		await settle();
+
+		expect(status_text()).toBe("Couldn't link record 9000103. Nothing was linked.");
+		expect(root.textContent).not.toContain('Linked to record');
+		expect(labels()).toEqual(['Add a new copy']);
+	});
+
+	it('FX-W6: a remount (a reload) in the same activity reuses the UUID, so a game with no IDs gets one draft', async () => {
+		const site = fake_site();
+		const uuids = counted_uuids();
+		await mount(FX_W6, site, { uuids, activityKey: 'activity-1' });
+		button('Add to collection')!.click();
+		await settle();
+		button('Confirm')!.click();
+		await settle();
+		expect(status_text()).toBe('Added “Kitchen Table Dice” to your collection as draft record 9000201.');
+
+		render(null, root);
+		await mount({ ...FX_W6, facts: { min_players: 1 } }, site, { uuids, activityKey: 'activity-1' });
+		button('Add to collection')!.click();
+		await settle();
+		button('Confirm')!.click();
+		await settle();
+
+		expect(uuids.made).toHaveLength(1);
+		const writes = site.writes();
+		expect(writes).toHaveLength(2);
+		expect(writes[1]!.body.get('client_uuid')).toBe(writes[0]!.body.get('client_uuid'));
+		expect(site.drafts.size).toBe(1);
+		expect(status_text()).toBe('Already added: “Kitchen Table Dice” is draft record 9000201.');
+	});
+
+	it('FX-W6: the next activity gets a new UUID for the same game', async () => {
+		const site = fake_site();
+		const uuids = counted_uuids();
+		await mount(FX_W6, site, { uuids, activityKey: 'activity-1' });
+		button('Add to collection')!.click();
+		await settle();
+		button('Confirm')!.click();
+		await settle();
+
+		render(null, root);
+		await mount(FX_W6, site, { uuids, activityKey: 'activity-2' });
+		button('Add to collection')!.click();
+		await settle();
+		button('Confirm')!.click();
+		await settle();
+
+		expect(uuids.made).toHaveLength(2);
+		expect(site.drafts.size).toBe(2);
+	});
+
+	it('disabled: every button is locked and nothing is sent', async () => {
+		const site = fake_site();
+		await mount(FX_W4, site, { disabled: true });
+		const add = button('Add to collection')!;
+		expect(add.disabled).toBe(true);
+		add.click();
+		await settle();
+		expect(labels()).toEqual(['Add to collection']);
+		expect(site.writes()).toEqual([]);
 	});
 
 	it('renders nothing without a game', async () => {

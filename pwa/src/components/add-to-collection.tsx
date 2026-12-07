@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+	client_uuid_for,
 	collect_request,
 	collection_status,
 	CollectionError,
-	new_client_uuid,
 	type CollectGame,
 	type CollectionEnvironment,
 } from '../lib/collection';
@@ -17,14 +17,16 @@ import type { OfflineQueueEnvironment } from '../lib/offline-queue';
  * gates: its opt-in setting, Games Collector 2.0.0, the person's permission).
  * A closed gate shows its reason and the flow sends nothing. Otherwise the
  * person taps "Add to collection", then confirms. The confirm makes the
- * client UUID, once per game; every later send for that game (a second tap,
- * an offline replay, a retry after Post Kinds is busy) reuses it, so the
- * site creates one draft.
+ * client UUID, once per game in this activity, and keeps it in the tab's
+ * sessionStorage; every later send for that game (a second tap, an offline
+ * replay, a retry after Post Kinds is busy, a reload) reuses it, so the site
+ * creates one draft.
  *
  * When the work is already in the catalog, nothing is written. With an
  * `onLink` handler the flow offers "Link to the existing record" first;
- * without one it offers no link. A second copy needs its own confirmation
- * (contract decision D4).
+ * without one it offers no link. "Linked" shows only when the handler says
+ * the link took; otherwise its reason shows and the link button goes. A
+ * second copy needs its own confirmation (contract decision D4).
  *
  * Lives inside a composer form, so every button is `type="button"`. The
  * status line stays mounted and toggles its text, for VoiceOver.
@@ -38,8 +40,16 @@ export interface AddToCollectionProps {
 	/** Signed-in "me" URL; owns a queued write. */
 	me: string;
 	accessToken: string;
-	/** Links the existing record instead of adding a copy. Without it, no link is offered. */
-	onLink?: (postId: number) => void;
+	/**
+	 * Links the existing record instead of adding a copy. Resolves null when
+	 * the activity now points at the record, or with the reason it doesn't.
+	 * Without it, no link is offered.
+	 */
+	onLink?: (postId: number) => Promise<string | null>;
+	/** The host's activity key, so a UUID belongs to (activity, game). */
+	activityKey?: string;
+	/** Locks every button, for example while the host composer posts. */
+	disabled?: boolean;
 	env?: CollectionEnvironment;
 	queueEnv?: OfflineQueueEnvironment;
 }
@@ -54,17 +64,26 @@ type State =
 	| { kind: 'queued' }
 	| { kind: 'match'; postId: number }
 	| { kind: 'confirm-copy'; postId: number }
+	| { kind: 'linking'; postId: number }
 	| { kind: 'linked'; postId: number }
+	| { kind: 'link-failed'; postId: number; message: string }
 	| { kind: 'error'; message: string; newCopy: boolean };
 
 function game_key(game: CollectGame): string {
 	return JSON.stringify([game.title, game.gameRef, game.facts ?? {}]);
 }
 
-export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }: AddToCollectionProps) {
+export function AddToCollection({
+	game,
+	me,
+	accessToken,
+	onLink,
+	activityKey = '',
+	disabled = false,
+	env,
+	queueEnv,
+}: AddToCollectionProps) {
 	const [state, setState] = useState<State>({ kind: 'checking' });
-	/** The client UUID per game key, made at the first confirm. */
-	const uuid = useRef<{ key: string; value: string } | null>(null);
 	const sending = useRef(false);
 	const key = game ? game_key(game) : '';
 
@@ -93,17 +112,10 @@ export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }
 
 	if (!game) return null;
 
-	const client_uuid = (): string => {
-		if (uuid.current === null || uuid.current.key !== key) {
-			uuid.current = { key, value: new_client_uuid(env ?? {}) };
-		}
-		return uuid.current.value;
-	};
-
 	const send = async (newCopy: boolean): Promise<void> => {
 		if (sending.current) return;
 		sending.current = true;
-		const request = collect_request(game, client_uuid(), newCopy);
+		const request = collect_request(game, client_uuid_for(me, activityKey, game, env ?? {}), newCopy);
 		setState({ kind: 'sending' });
 		try {
 			const result = await collect_or_queue({ request, me, accessToken }, env, queueEnv);
@@ -115,6 +127,21 @@ export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }
 		} finally {
 			sending.current = false;
 		}
+	};
+
+	const link = async (postId: number): Promise<void> => {
+		if (!onLink || sending.current) return;
+		sending.current = true;
+		setState({ kind: 'linking', postId });
+		let reason: string | null;
+		try {
+			reason = await onLink(postId);
+		} catch {
+			reason = `Couldn't link record ${String(postId)}. Nothing was linked.`;
+		} finally {
+			sending.current = false;
+		}
+		setState(reason === null ? { kind: 'linked', postId } : { kind: 'link-failed', postId, message: reason });
 	};
 
 	const title = game.title;
@@ -140,8 +167,12 @@ export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }
 				return `“${title}” is already in your collection as record ${String(state.postId)}. Nothing was added.`;
 			case 'confirm-copy':
 				return `Add a second copy of “${title}”? Your collection will list it twice.`;
+			case 'linking':
+				return `Linking to record ${String(state.postId)}…`;
 			case 'linked':
 				return `Linked to record ${String(state.postId)}.`;
+			case 'link-failed':
+				return state.message;
 			case 'error':
 				return state.message;
 		}
@@ -153,18 +184,24 @@ export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }
 				{message}
 			</p>
 			{state.kind === 'ready' && (
-				<button class="outpost-button outpost-button--secondary" type="button" onClick={(): void => setState({ kind: 'confirm' })}>
+				<button
+					class="outpost-button outpost-button--secondary"
+					type="button"
+					disabled={disabled}
+					onClick={(): void => setState({ kind: 'confirm' })}
+				>
 					Add to collection
 				</button>
 			)}
 			{state.kind === 'confirm' && (
 				<div class="outpost-add-to-collection__actions">
-					<button class="outpost-button" type="button" onClick={(): void => void send(false)}>
+					<button class="outpost-button" type="button" disabled={disabled} onClick={(): void => void send(false)}>
 						Confirm
 					</button>
 					<button
 						class="outpost-button outpost-button--secondary"
 						type="button"
+						disabled={disabled}
 						onClick={(): void => setState({ kind: 'ready', offline: false })}
 					>
 						Cancel
@@ -177,10 +214,8 @@ export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }
 						<button
 							class="outpost-button"
 							type="button"
-							onClick={(): void => {
-								onLink(state.postId);
-								setState({ kind: 'linked', postId: state.postId });
-							}}
+							disabled={disabled}
+							onClick={(): void => void link(state.postId)}
 						>
 							Link to the existing record
 						</button>
@@ -188,20 +223,32 @@ export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }
 					<button
 						class="outpost-button outpost-button--secondary"
 						type="button"
+						disabled={disabled}
 						onClick={(): void => setState({ kind: 'confirm-copy', postId: state.postId })}
 					>
 						Add a new copy
 					</button>
 				</div>
 			)}
+			{state.kind === 'link-failed' && (
+				<button
+					class="outpost-button outpost-button--secondary"
+					type="button"
+					disabled={disabled}
+					onClick={(): void => setState({ kind: 'confirm-copy', postId: state.postId })}
+				>
+					Add a new copy
+				</button>
+			)}
 			{state.kind === 'confirm-copy' && (
 				<div class="outpost-add-to-collection__actions">
-					<button class="outpost-button" type="button" onClick={(): void => void send(true)}>
+					<button class="outpost-button" type="button" disabled={disabled} onClick={(): void => void send(true)}>
 						Confirm new copy
 					</button>
 					<button
 						class="outpost-button outpost-button--secondary"
 						type="button"
+						disabled={disabled}
 						onClick={(): void => setState({ kind: 'match', postId: state.postId })}
 					>
 						Cancel
@@ -212,6 +259,7 @@ export function AddToCollection({ game, me, accessToken, onLink, env, queueEnv }
 				<button
 					class="outpost-button outpost-button--secondary"
 					type="button"
+					disabled={disabled}
 					onClick={(): void => void send(state.newCopy)}
 				>
 					Try again

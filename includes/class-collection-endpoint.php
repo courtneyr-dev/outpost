@@ -21,6 +21,7 @@
  *   → 200 { status: "existing", postId }   the key's first record (a retry)
  *   → 200 { status: "match",    postId }   same BGG ID already in the catalog; nothing written
  *   → 400 invalid_client_uuid / invalid_game_ref / invalid_facts
+ *   → 502 collection_facts_unavailable     Post Kinds' lookup didn't answer; nothing written
  *   → 501 post_kinds_inactive              Post Kinds, or its writer, is missing
  *   → 409 / 403 the writer's own error codes (gates, pkiw_catalog_busy)
  *
@@ -32,6 +33,15 @@
  * Before any call to `create_draft()`, the endpoint checks the writer's
  * gates through `gate()`. A closed gate answers with the writer's reason and
  * nothing is sent to the writer's write path.
+ *
+ * Facts come from Post Kinds. When the game reference names a BoardGameGeek
+ * ID (as Post Kinds' `Game_Ref::normalize_id()` reads it), the endpoint asks
+ * Post Kinds' own `/lookup/game` route for that ID and passes the player
+ * counts and play time it answers to the writer. Post Kinds' values win over
+ * any the client sent. If that lookup fails, nothing is written and the
+ * client may retry with the same UUID (`collection_facts_unavailable`, 502).
+ * Post Kinds' lookup reads no minimum age and no play-time range from
+ * BoardGameGeek, so the writer gets no `age` and no `max_time` from here.
  *
  * @package Outpost
  */
@@ -57,6 +67,23 @@ final class Outpost_Collection_Endpoint {
 
 	/** Facts the writer accepts, by its own names. */
 	private const FACTS = array( 'min_players', 'max_players', 'age', 'min_time', 'max_time' );
+
+	/** Post Kinds' ID normalizer. */
+	private const GAME_REF = 'PKIW\\Game_Ref';
+
+	/** Post Kinds' game lookup route. */
+	private const LOOKUP_ROUTE = '/post-kinds-indieweb/v1/lookup/game';
+
+	/**
+	 * Writer fact => the field Post Kinds' `/lookup/game` answers for a
+	 * BoardGameGeek ID. Post Kinds reports BoardGameGeek's `playingtime` as
+	 * `play_time`; it has no field for `age` or `max_time`.
+	 */
+	private const LOOKUP_FACTS = array(
+		'min_players' => 'min_players',
+		'max_players' => 'max_players',
+		'min_time'    => 'play_time',
+	);
 
 	/** Cap on the JSON `game_ref` field, in bytes. */
 	private const GAME_REF_MAX_BYTES = 8192;
@@ -211,6 +238,12 @@ final class Outpost_Collection_Endpoint {
 			return $closed;
 		}
 
+		$looked_up = self::lookup_facts( $game_ref );
+		if ( is_wp_error( $looked_up ) ) {
+			return $looked_up;
+		}
+		$facts = array_merge( $facts, $looked_up );
+
 		$new_copy = in_array( $request->get_param( 'new_copy' ), array( true, 'true', '1', 1 ), true );
 
 		$writer = self::WRITER;
@@ -275,6 +308,72 @@ final class Outpost_Collection_Endpoint {
 			);
 		}
 		return null;
+	}
+
+	/**
+	 * The facts Post Kinds' game lookup holds for the reference's
+	 * BoardGameGeek ID.
+	 *
+	 * Reads each `ids` entry through Post Kinds' `Game_Ref::normalize_id()`
+	 * and takes the first `bgg` ID. Without Post Kinds' normalizer or a BGG
+	 * ID there is nothing to look up, and the answer is empty. Otherwise the
+	 * ID goes to Post Kinds' `/lookup/game` route through `rest_do_request()`,
+	 * as the current user; only whole numbers above zero are kept.
+	 *
+	 * @param array<string, mixed> $game_ref Decoded game reference.
+	 * @return array<string, int>|WP_Error Facts by the writer's names, or why Post Kinds didn't answer.
+	 */
+	private static function lookup_facts( array $game_ref ) {
+		$bgg_id = self::bgg_id( $game_ref );
+		if ( '' === $bgg_id ) {
+			return array();
+		}
+
+		$inner = new WP_REST_Request( 'GET', self::LOOKUP_ROUTE );
+		$inner->set_param( 'source', 'bgg' );
+		$inner->set_param( 'id', $bgg_id );
+		$response = rest_do_request( $inner );
+		$data     = ( $response instanceof WP_REST_Response && $response->get_status() < 400 ) ? $response->get_data() : null;
+		if ( ! is_array( $data ) ) {
+			return new WP_Error(
+				'collection_facts_unavailable',
+				__( 'Post Kinds couldn\'t read this game\'s player counts and play time, so nothing was added.', 'outpost-mobile-publishing' ),
+				array( 'status' => 502 )
+			);
+		}
+
+		$facts = array();
+		foreach ( self::LOOKUP_FACTS as $fact => $field ) {
+			$value = $data[ $field ] ?? null;
+			if ( is_string( $value ) && 1 === preg_match( '/^[0-9]{1,4}$/', $value ) ) {
+				$value = (int) $value;
+			}
+			if ( is_int( $value ) && $value > 0 && $value < 10000 ) {
+				$facts[ $fact ] = $value;
+			}
+		}
+		return $facts;
+	}
+
+	/**
+	 * The first BoardGameGeek board game or expansion ID in the reference's
+	 * `ids`, the types Post Kinds' writer stores as `_gc_bgg_id`, or ''.
+	 *
+	 * @param array<string, mixed> $game_ref Decoded game reference.
+	 * @return string
+	 */
+	private static function bgg_id( array $game_ref ): string {
+		if ( ! class_exists( self::GAME_REF ) || ! is_callable( array( self::GAME_REF, 'normalize_id' ) ) ) {
+			return '';
+		}
+		$ids = $game_ref['ids'] ?? null;
+		foreach ( is_array( $ids ) ? $ids : array() as $raw ) {
+			$id = call_user_func( array( self::GAME_REF, 'normalize_id' ), $raw );
+			if ( is_array( $id ) && 'bgg' === ( $id['provider'] ?? '' ) && in_array( $id['type'] ?? '', array( 'boardgame', 'boardgameexpansion' ), true ) && is_string( $id['id'] ?? null ) && 1 === preg_match( '/^[1-9][0-9]{0,18}$/', $id['id'] ) ) {
+				return $id['id'];
+			}
+		}
+		return '';
 	}
 
 	/**
