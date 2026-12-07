@@ -1582,6 +1582,50 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 			expect(root.textContent).not.toMatch(/linked to record|linked to your library copy/i);
 		});
 
+		it('FX-K2: a pick with no game link is never reported linked, even when the site matches a record', async () => {
+			const provider_rows = lookup_env();
+			const no_url: MediaLookupEnvironment = {
+				fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					const body = new URLSearchParams(String(init?.body ?? ''));
+					if (body.get('source') === 'local' || body.has('id')) return provider_rows.fetch(input, init);
+					lookup_bodies.push(body);
+					return new Response(JSON.stringify({ results: [{ ...W2_ROW, url: '' }], kind: 'play', notConfigured: false }), {
+						status: 200,
+						headers: { 'Content-Type': 'application/json' },
+					});
+				},
+			};
+			// The site answers "match" whatever the game reference holds.
+			const site = fake_site();
+			const matching: FakeSite = {
+				...site,
+				fetch: (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					if (new URL(String(input), 'https://example.test').pathname !== '/wp-json/outpost/v1/collection') {
+						return site.fetch(input, init);
+					}
+					await site.fetch(input, init);
+					return new Response(JSON.stringify({ status: 'match', postId: 9000103 }), {
+						status: 200,
+						headers: { 'Content-Type': 'application/json' },
+					});
+				}) as typeof fetch,
+			};
+			await mount_collect(matching, session_env(), no_url);
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			expect(input_for('outpost-listen-target').value).toBe('');
+			button_named(/^add to collection$/i)!.click();
+			await flush(2);
+			button_named(/^confirm$/i)!.click();
+			await flush(6);
+			expect(collect_panel()?.textContent ?? '').toContain('already in your collection as record 9000103');
+
+			button_named(/^link to the existing record$/i)!.click();
+			await flush(6);
+
+			expect(collect_panel()?.textContent ?? '').toContain('This play has no game link yet. Nothing was linked.');
+			expect(root.textContent).not.toMatch(/linked to record|linked to your library copy/i);
+		});
+
 		it('locks the game, the lookups and the session fields while a session retry waits, and hides add-to-collection', async () => {
 			const failing: PlaySessionEnvironment = {
 				fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
