@@ -67,7 +67,7 @@ final class PlaySessionEndpointTest extends \WP_Mock\Tools\TestCase {
 	/**
 	 * Post Kinds active, the play post present, editable and filed as a play.
 	 */
-	private function prime( bool $can_edit = true, bool $is_play = true ): void {
+	private function prime( bool $can_edit = true, bool $is_play = true, bool $players_registered = true ): void {
 		WP_Mock::userFunction( 'is_plugin_active' )->andReturnUsing(
 			static fn ( string $file ): bool => OUTPOST_POST_KINDS_PLUGIN_FILE === $file
 		);
@@ -89,7 +89,9 @@ final class PlaySessionEndpointTest extends \WP_Mock\Tools\TestCase {
 		WP_Mock::userFunction( 'has_term' )->andReturnUsing(
 			static fn ( $term, $taxonomy ): bool => $is_play && 'play' === $term && 'kind' === $taxonomy
 		);
-		WP_Mock::userFunction( 'registered_meta_key_exists' )->andReturn( true );
+		WP_Mock::userFunction( 'registered_meta_key_exists' )->andReturnUsing(
+			static fn ( $type, $key ): bool => $players_registered || '_pkiw_play_players' !== $key
+		);
 		// Outpost never reads or writes a catalog record's meta.
 		foreach ( array( 'get_post_meta', 'update_post_meta', 'add_post_meta', 'delete_post_meta', 'wp_insert_post', 'wp_update_post' ) as $fn ) {
 			WP_Mock::userFunction( $fn )->never();
@@ -536,6 +538,23 @@ final class PlaySessionEndpointTest extends \WP_Mock\Tools\TestCase {
 		$result = Outpost_Play_Session_Endpoint::handle( self::request( $session ) );
 
 		$this->assert_error( $result, 'invalid_session', 400 );
+		$this->assertSame( array(), \WP_REST_Post_Meta_Fields::$writes );
+	}
+
+	/**
+	 * Post Kinds without the session meta registered for this post type
+	 * can't store a session; nothing is written.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_unregistered_session_meta_answers_501_and_writes_nothing(): void {
+		$this->load_pkiw();
+		$this->prime( true, true, false );
+
+		$result = Outpost_Play_Session_Endpoint::handle( self::request( array( 'game' => array( 'title' => 'Harbor Lights' ) ) ) );
+
+		$this->assert_error( $result, 'outpost_play_session_unsupported', 501 );
 		$this->assertSame( array(), \WP_REST_Post_Meta_Fields::$writes );
 	}
 

@@ -1053,6 +1053,32 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 		});
 	});
 
+	it('says the session wasn’t saved when the site names no post', async () => {
+		render(
+			<ListenMode
+				token={mock_token}
+				micropubEnv={make_env()}
+				composerConfig={config()}
+				mediaLookupEnv={lookup_env()}
+				playSessionEnv={session_env()}
+			/>,
+			root,
+		);
+		variant_radios()
+			.find((r) => r.value === 'play')
+			?.click();
+		await flush();
+		set_value(input_for('outpost-listen-watch-title'), 'Salt and Ink');
+		await flush();
+		await add_player(0, 'Fixture Player A', '12');
+
+		await review_and_post();
+
+		expect(posted_bodies).toHaveLength(1);
+		expect(session_bodies).toHaveLength(0);
+		expect(root.textContent).toMatch(/session details weren’t saved/);
+	});
+
 	it('offers no library search when the lookup cannot search the library', async () => {
 		await mount_play(config({ comics: false, playSession: true, gameLibrary: false }));
 		expect(root.querySelector('#outpost-listen-library-media-lookup-query')).toBeNull();
