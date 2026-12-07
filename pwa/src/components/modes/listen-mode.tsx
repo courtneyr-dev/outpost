@@ -690,6 +690,8 @@ export function ListenMode({
 		catalogPostId: number | null;
 	} | null>(null);
 	const [resolving_game, setResolvingGame] = useState(false);
+	// Why the last library pick linked nothing; cleared by the next pick or a typed URL.
+	const [library_note, setLibraryNote] = useState<string | null>(null);
 	// Bumped by every pick, unlink and typed game URL. A library pick's ID
 	// lookup applies its answer only if nothing changed while it ran.
 	const pick_seq = useRef(0);
@@ -888,6 +890,7 @@ export function ListenMode({
 		if (play_flow) {
 			pick_seq.current += 1;
 			setResolvingGame(false);
+			setLibraryNote(null);
 			setGamePick({ url: (result.url || target_url).trim(), year: result.year, catalogPostId: null });
 		}
 		setStatus({ kind: 'idle' });
@@ -896,8 +899,9 @@ export function ListenMode({
 	// A library row names a catalog record and, often, an untyped BGG ID.
 	// Outpost doesn't type it: it asks Post Kinds for that provider's record
 	// by ID through the same lookup proxy, and takes the game URL Post Kinds
-	// returns. Without an ID, or if that lookup fails, the play keeps the
-	// catalog reference and the title, with no game URL.
+	// returns. The pick links the library copy only once that URL is known.
+	// Without an ID, or if the lookup fails, nothing is linked and the note
+	// says so: a library link with no game URL would post a play of nothing.
 	const handle_library_select = async (result: MediaLookupResult): Promise<void> => {
 		if (!result.catalog) return;
 		const catalog_post_id = result.catalog.postId;
@@ -905,11 +909,17 @@ export function ListenMode({
 		const seq = pick_seq.current;
 		if (result.title) setWatchTitle(result.title);
 		setTargetUrl('');
-		setGamePick({ url: '', year: result.year, catalogPostId: catalog_post_id });
+		setGamePick(null);
+		setLibraryNote(null);
 		setStatus({ kind: 'idle' });
-		if (!result.provider || !result.providerId) return;
+		const not_linked = `Couldn’t find the game link for record ${String(catalog_post_id)} in your library. Nothing was linked. Look the game up or paste its URL.`;
+		if (!result.provider || !result.providerId) {
+			setLibraryNote(not_linked);
+			return;
+		}
 
 		setResolvingGame(true);
+		let row: MediaLookupResult | undefined;
 		try {
 			const params = {
 				kind: variant,
@@ -918,17 +928,19 @@ export function ListenMode({
 				accessToken: token.accessToken,
 			};
 			const rows = mediaLookupEnv ? await lookup_media(params, mediaLookupEnv) : await lookup_media(params);
-			const row = rows.find((r) => is_safe_http_url(r.url));
-			if (row && seq === pick_seq.current) {
-				setTargetUrl(row.url);
-				if (row.cover && is_safe_http_url(row.cover)) setCoverUrl(row.cover);
-				setGamePick({ url: row.url, year: row.year || result.year, catalogPostId: catalog_post_id });
-			}
+			row = rows.find((r) => is_safe_http_url(r.url));
 		} catch {
-			// The catalog link stands without a game URL; the review step shows it.
-		} finally {
-			if (seq === pick_seq.current) setResolvingGame(false);
+			row = undefined;
 		}
+		if (seq !== pick_seq.current) return;
+		setResolvingGame(false);
+		if (!row) {
+			setLibraryNote(not_linked);
+			return;
+		}
+		setTargetUrl(row.url);
+		if (row.cover && is_safe_http_url(row.cover)) setCoverUrl(row.cover);
+		setGamePick({ url: row.url, year: row.year || result.year, catalogPostId: catalog_post_id });
 	};
 
 	// "Link to the existing record" from add-to-collection. The play links a
@@ -964,6 +976,8 @@ export function ListenMode({
 		(variant === 'play' || variant === 'game') && composerConfig?.postKinds?.playSession === true;
 	const library_available = play_flow && composerConfig?.postKinds?.gameLibrary === true;
 	const pick_active = play_flow && game_pick !== null && game_pick.url === target_url.trim();
+	// A library copy counts only with a game URL beside it (fails closed).
+	const linked_catalog_id = pick_active && game_pick?.url !== '' ? (game_pick?.catalogPostId ?? null) : null;
 	// While a session retry waits, the form shows what the retry sends: the
 	// game, the lookups and the session fields are locked (#389 review P2).
 	const session_locked = session_retry !== null;
@@ -986,7 +1000,7 @@ export function ListenMode({
 				year: pick_active ? (game_pick?.year ?? '') : '',
 				coverUrl: cover_url && is_safe_http_url(cover_url) ? cover_url : '',
 				picked: pick_active,
-				catalogPostId: pick_active ? (game_pick?.catalogPostId ?? null) : null,
+				catalogPostId: linked_catalog_id,
 			},
 			date: play_date,
 			minutes: play_minutes,
@@ -1181,6 +1195,7 @@ export function ListenMode({
 		setMediaEntries([]);
 		setVideoUrl('');
 		setGamePick(null);
+		setLibraryNote(null);
 		setPlayDate('');
 		setPlayMinutes('');
 		setPlayLabel('');
@@ -1539,6 +1554,7 @@ export function ListenMode({
 					onInput={(event): void => {
 						pick_seq.current += 1;
 						setResolvingGame(false);
+						setLibraryNote(null);
 						setTargetUrl((event.target as HTMLInputElement).value);
 					}}
 					placeholder={
@@ -1585,12 +1601,14 @@ export function ListenMode({
 						/>
 					</div>
 				)}
-				{play_flow && (resolving_game || (pick_active && game_pick?.catalogPostId)) ? (
+				{play_flow && (resolving_game || library_note || linked_catalog_id) ? (
 					<p class="outpost-status" role="status" aria-live="polite">
 						{resolving_game
 							? 'Finding the game’s ID…'
-							: 'Linked to your library copy. The post will show you own this game.'}{' '}
-						{!resolving_game && (
+							: linked_catalog_id
+								? 'Linked to your library copy. The post will show you own this game.'
+								: library_note}{' '}
+						{!resolving_game && linked_catalog_id !== null && (
 							<button
 								type="button"
 								class="outpost-button outpost-button--secondary"

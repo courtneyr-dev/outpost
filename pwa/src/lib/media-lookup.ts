@@ -69,7 +69,7 @@ export interface MediaLookupResult {
 export interface LookupMediaParams {
 	/** Composer variant or Post Kinds category: watch/read/listen/jam/play/game/checkin (or video/book/music/venue). */
 	kind: string;
-	/** Search text; left out for an ID lookup. */
+	/** Search text. An ID lookup sends it empty: the route registers `q` as required. */
 	query?: string;
 	/** Movie/TV toggle — only meaningful for the video (Watch) kind. */
 	type?: 'movie' | 'tv';
@@ -110,9 +110,10 @@ export async function lookup_media(
 		// credentials:'omit' avoids the cookie/nonce collision (see micropub.ts).
 		const body = new URLSearchParams();
 		body.append('kind', params.kind);
-		if (params.query !== undefined) {
-			body.append('q', params.query);
-		}
+		// Always present: WordPress refuses a body without `q` (400
+		// rest_missing_callback_param) before the handler, which accepts an
+		// empty `q` when an `id` comes with it.
+		body.append('q', params.query ?? '');
 		body.append('access_token', params.accessToken);
 		if (params.type) {
 			body.append('type', params.type);
