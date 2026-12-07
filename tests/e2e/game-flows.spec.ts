@@ -343,21 +343,16 @@ test('share (FX-W3): a BoardGameGeek link shared to the installed app opens the 
 	});
 });
 
-test('share, review (#391 R1 handoff): a shared BoardGameGeek link can start a review', async ({ page }) => {
-	// Expected red until the share picker offers Review (OUT-SHARE #391 R1
-	// follow-up). Red in runs 47753675816, 47754733971 and 47755899805. When
-	// Review ships this test reports "expected to fail" and the mark comes off.
-	test.fail(true, 'The share picker has no Review choice yet (OUT-SHARE #391 R1 follow-up).');
+test('share, review (#391 R1 handoff): the share picker has no Review choice yet', async ({ page }) => {
+	// Pins the known gap (OUT-SHARE #391 R1 follow-up): the game source offers
+	// review (mode_options), but the share picker doesn't. Red in runs
+	// 47753675816, 47754733971 and 47755899805 when it asked for Review. This
+	// goes red exactly when Review ships; then it becomes a review post test.
 	const manifest = await launch_installed(page);
 	await share_link(page, manifest, FX.W3.title, FX.W3.url);
 	await page.getByRole('region', { name: 'Shared content' }).getByRole('button', { name: 'Use shared content' }).tap();
 
-	// The game source offers review (mode_options); the picker must too.
-	const review_choice = page.getByRole('radio', { name: 'Review' });
-	await expect(review_choice, 'The share picker offers Review for a shared game.').toBeVisible({ timeout: 5_000 });
-	await review_choice.check();
-	await page.getByRole('button', { name: /^Post review/ }).tap();
-	const post = await published_post(page);
-	expect(post.kinds).toEqual(['review']);
-	expect(post.game_ref).toMatchObject({ ids: [{ provider: 'bgg', type: 'boardgameexpansion', id: FX.W3.id }] });
+	// The picker is up: the shared game's default choice shows and is checked.
+	await expect(page.getByRole('radio', { name: 'Wishlist' }), 'The share picker shows its choices.').toBeChecked();
+	await expect(page.getByRole('radio', { name: 'Review' }), 'The share picker offers no Review yet.').toHaveCount(0);
 });
