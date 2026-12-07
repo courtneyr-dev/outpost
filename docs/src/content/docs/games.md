@@ -34,11 +34,11 @@ Outpost has no BoardGameGeek token of its own. Every game lookup goes through Po
 1. Open the **Doing** tab and switch to **Play** (or **Game**).
 2. Pick the game one of three ways:
    - **Search my library** lists games in your catalog. Picking one says "Linked to your library copy. The post will show you own this game." **Unlink library copy** removes the link.
-   - **Look it up** searches BoardGameGeek and RAWG. A play picked this way names the game and makes no claim that you own it. Two known lookup gaps: BoardGameGeek search labels an expansion as a board game, so a picked expansion is saved as `bgg:boardgame`, and RAWG's cache can return the answer for a different RAWG search. Both are tracked follow-ups in Post Kinds.
+   - **Look it up** searches BoardGameGeek and RAWG. A play picked this way names the game and makes no claim that you own it. Two known lookup gaps: BoardGameGeek search labels an expansion as a board game, so Post Kinds saves a picked expansion as `bgg:boardgame`, and RAWG's cache can return the answer for a different RAWG search. Both are tracked follow-ups in Post Kinds.
    - Paste the game's BoardGameGeek, RPGGeek or RAWG address.
 3. Fill in **Session (optional)**: **Date played**, **Minutes played**, **Session label** and, with **Add player**, each player's name and score.
-4. Select **Post play**. The composer opens the review, headed **Review before posting**, which lists what **Goes public** and what **Stays private**. Select **Edit** to change something.
-5. Select **Post play** again to post.
+4. Select **Post play** (**Post game** in Game). The composer opens the review, headed **Review before posting**, which lists what **Goes public** and what **Stays private**. Select **Edit** to change something.
+5. Select the same button again to post.
 
 Players and scores stay private: only people who can edit the post see them. Outpost sends them in a second request after the post is created, never in the Micropub post itself. If that second request fails, the composer keeps your players and library link and offers **Save session details again**, which resends the session as it was when you confirmed.
 
