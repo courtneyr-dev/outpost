@@ -535,17 +535,31 @@ namespace {
 				'methods'             => 'GET',
 				'callback'            => 'outpost_e2e_pkiw_lookup_game',
 				'permission_callback' => static fn(): bool => current_user_can( 'edit_posts' ),
+				// The real route's args (Post Kinds 4483610, class-rest-api.php):
+				// `local` joins the sources while Games Collector is active.
 				'args'                => array(
-					'q'      => array( 'type' => 'string' ),
+					'q'      => array(
+						'required'          => false,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
 					'source' => array(
-						'type' => 'string',
-						'enum' => array( 'bgg', 'rpggeek', 'local' ),
+						'required' => false,
+						'type'     => 'string',
+						'default'  => 'bgg',
+						'enum'     => array( 'bgg', 'rawg', 'local' ),
 					),
 					'type'   => array(
-						'type' => 'string',
-						'enum' => array( 'boardgame', 'boardgameexpansion', 'rpgitem' ),
+						'required' => false,
+						'type'     => 'string',
+						'default'  => 'boardgame',
+						'enum'     => array( 'boardgame', 'videogame' ),
 					),
-					'id'     => array( 'type' => 'string' ),
+					'id'     => array(
+						'required'          => false,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
 				),
 			)
 		);
@@ -562,20 +576,26 @@ namespace {
 		$id     = (string) $request->get_param( 'id' );
 		$query  = trim( (string) $request->get_param( 'q' ) );
 
+		// The real handler refuses a request with neither before any source answers.
+		if ( '' === $query && '' === $id ) {
+			return new WP_Error( 'missing_params', 'Either search query (q) or game ID (id) is required.', array( 'status' => 400 ) );
+		}
+
 		if ( 'local' === $source ) {
-			if ( '' !== $id ) {
-				$post_id = (int) $id;
+			if ( absint( $id ) > 0 ) {
+				$post_id = absint( $id );
+				// Games Collector answers an ID with one object, not a list.
 				return isset( E2E_Fixtures::RECORDS[ $post_id ] )
-					? rest_ensure_response( array( Games_Collector::row( $post_id ) ) )
-					: new WP_Error( 'not_found', 'No record.', array( 'status' => 404 ) );
+					? rest_ensure_response( Games_Collector::row( $post_id ) )
+					: new WP_Error( 'game_not_found', 'Game not found.', array( 'status' => 404 ) );
 			}
 			return rest_ensure_response( Games_Collector::search( $query ) );
 		}
 
 		if ( '' !== $id ) {
 			$work = E2E_Fixtures::WORKS[ $id ] ?? null;
-			if ( null === $work || ( '' !== $source && $source !== $work['provider'] ) ) {
-				return new WP_Error( 'not_found', 'No game.', array( 'status' => 404 ) );
+			if ( null === $work || $source !== $work['provider'] ) {
+				return new WP_Error( 'game_not_found', 'Game not found.', array( 'status' => 404 ) );
 			}
 			return rest_ensure_response( array_merge( outpost_e2e_pkiw_game_row( $id, $work ), $work['facts'] ) );
 		}
