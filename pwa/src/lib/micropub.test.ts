@@ -476,3 +476,32 @@ describe('?q= discovery keeps the token out of the URL', () => {
 		expect(urls[0]).not.toContain('access_token');
 	});
 });
+
+// OUT-PLAY: the play composer sends the session to the post Micropub made.
+describe('post_h_entry — X-Outpost-Post-Id', () => {
+	const play = {
+		properties: { name: 'Salt and Ink' },
+		accessToken: 'abc123',
+		micropubEndpoint: 'https://example.test/micropub',
+	};
+
+	function created(post_id: string): { fetch: () => Promise<Response> } {
+		return {
+			fetch: async () =>
+				make_response({
+					status: 201,
+					headers: { Location: 'https://example.test/?p=9000501', 'X-Outpost-Post-Id': post_id },
+				}),
+		};
+	}
+
+	it('returns the post ID the server named', async () => {
+		const result = await post_h_entry(play, created('9000501'));
+		expect(result).toEqual({ location: 'https://example.test/?p=9000501', postId: 9000501 });
+	});
+
+	it.each(['0', '-4', 'abc', '12.5', ''])('ignores a post ID header of %j', async (value) => {
+		const result = await post_h_entry(play, created(value));
+		expect(result.postId).toBeUndefined();
+	});
+});

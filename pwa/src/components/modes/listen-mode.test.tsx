@@ -9,6 +9,7 @@ import { fetch_source_preview, type PreviewEnvironment } from '../../lib/preview
 import { stash_share_target } from '../../lib/share-target';
 import type { ComposerConfig } from '../../lib/composer-config';
 import { write_draft } from '../../lib/drafts';
+import type { PlaySessionEnvironment } from '../../lib/play-session';
 
 // T10-S3-03: count every source-preview call, whichever environment it uses.
 vi.mock('../../lib/preview', async (importOriginal) => {
@@ -664,5 +665,359 @@ describe('ListenMode Comic variant (#243)', () => {
 		await flush();
 		expect(checked_variant()).toBe('comics');
 		expect(input_for('outpost-listen-comic-series').value).toBe('Night Shift');
+	});
+});
+
+// OUT-PLAY: the play composer. Fixtures from the Games Collector contract §9
+// (synthetic IDs from 9000001): FX-W1 and FX-W2 are two works titled Harbor
+// Lights, FX-C1 (9000101) and FX-C3 (9000103) their catalog records, FX-W7
+// Salt and Ink a game with no IDs. No request leaves for a game provider:
+// every lookup answers from the stubbed proxy below.
+describe('ListenMode play composer (OUT-PLAY)', () => {
+	const W1_URL = 'https://boardgamegeek.com/boardgame/9000001';
+	const W2_URL = 'https://boardgamegeek.com/boardgame/9000002';
+	const PLAY_ID = '9000501';
+
+	const C1_ROW = {
+		title: 'Harbor Lights',
+		year: '1998',
+		cover: '',
+		creator: '',
+		external_id: '',
+		url: '',
+		source: 'local',
+		catalog: { plugin: 'games-collector', post_id: 9000101 },
+		provider: 'bgg',
+		provider_id: '9000001',
+	};
+	const C3_ROW = { ...C1_ROW, year: '2021', catalog: { plugin: 'games-collector', post_id: 9000103 }, provider_id: '9000002' };
+	const W1_ROW = { title: 'Harbor Lights', year: '1998', cover: '', creator: '', external_id: '9000001', url: W1_URL };
+	const W2_ROW = { title: 'Harbor Lights', year: '2021', cover: '', creator: '', external_id: '9000002', url: W2_URL };
+
+	let lookup_bodies: URLSearchParams[];
+	let session_bodies: URLSearchParams[];
+
+	beforeEach(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+		lookup_bodies = [];
+		session_bodies = [];
+	});
+
+	function config(
+		post_kinds: { comics: boolean; playSession?: boolean; gameLibrary?: boolean } = {
+			comics: false,
+			playSession: true,
+			gameLibrary: true,
+		},
+		xfn: 'active' | 'absent' = 'absent',
+	): ComposerConfig {
+		return {
+			companions: {
+				'post-kinds': 'active',
+				'post-formats': 'absent',
+				xfn,
+				'syndication-links': 'absent',
+				yoast: 'absent',
+				activitypub: 'absent',
+				'accessibility-checker': 'absent',
+				'rss-chat-routing': 'absent',
+			},
+			postFormats: null,
+			xfnRels: xfn === 'active' ? ['friend', 'met', 'co-worker'] : [],
+			existingCategories: [],
+			existingTags: [],
+			bridgyHostMap: {},
+			siteSettings: { bridgyAutoSuggest: false, defaultPostVariant: 'article' },
+			postKinds: post_kinds,
+		};
+	}
+
+	/** Micropub answers 201 with Location and the X-Outpost-Post-Id header. */
+	function play_env(fail_post = false): MicropubEnvironment {
+		return {
+			fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+				if (init?.method === 'POST') {
+					if (fail_post) throw new TypeError('Failed to fetch');
+					posted_bodies.push(String(init.body ?? ''));
+					return new Response('', {
+						status: 201,
+						headers: {
+							Location: 'https://example.test/2026/12/06/play',
+							'X-Outpost-Post-Id': PLAY_ID,
+						},
+					});
+				}
+				return new Response('<html></html>', {
+					status: 200,
+					headers: { Link: '<https://example.test/mp>; rel="micropub"' },
+				});
+			},
+		};
+	}
+
+	/** The lookup proxy: library rows for source=local, the typed row for an ID, provider rows otherwise. */
+	function lookup_env(): MediaLookupEnvironment {
+		return {
+			fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+				const body = new URLSearchParams(String(init?.body ?? ''));
+				lookup_bodies.push(body);
+				const rows =
+					body.get('source') === 'local'
+						? [C1_ROW, C3_ROW]
+						: body.get('id') === '9000001'
+							? [W1_ROW]
+							: [W2_ROW];
+				return new Response(JSON.stringify({ results: rows, kind: 'play', notConfigured: false }), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				});
+			},
+		};
+	}
+
+	function session_env(): PlaySessionEnvironment {
+		return {
+			fetch: async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+				session_bodies.push(new URLSearchParams(String(init?.body ?? '')));
+				return new Response(JSON.stringify({ saved: true }), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				});
+			},
+		};
+	}
+
+	async function mount_play(cfg: ComposerConfig = config(), fail_post = false): Promise<void> {
+		render(
+			<ListenMode
+				token={mock_token}
+				micropubEnv={play_env(fail_post)}
+				composerConfig={cfg}
+				mediaLookupEnv={lookup_env()}
+				playSessionEnv={session_env()}
+			/>,
+			root,
+		);
+		variant_radios()
+			.find((r) => r.value === 'play')
+			?.click();
+		await flush();
+	}
+
+	function button_named(pattern: RegExp): HTMLButtonElement | undefined {
+		return Array.from(root.querySelectorAll('button')).find((b) => pattern.test(b.textContent ?? ''));
+	}
+
+	/** Search one MediaLookup (by its input ID) and tap result `index`. */
+	async function lookup_and_pick(input_id: string, query: string, index: number): Promise<void> {
+		const input = input_for(input_id);
+		set_value(input, query);
+		await flush();
+		(input.closest('.outpost-media-lookup')?.querySelector('.outpost-media-lookup__search') as HTMLButtonElement).click();
+		await flush(3);
+		(root.querySelectorAll('.outpost-media-lookup__result')[index] as HTMLButtonElement).click();
+		await flush(4);
+	}
+
+	async function add_player(index: number, name: string, score: string): Promise<void> {
+		button_named(/add player/i)?.click();
+		await flush();
+		set_value(input_for(`outpost-play-player-${String(index)}-name`), name);
+		set_value(input_for(`outpost-play-player-${String(index)}-score`), score);
+		await flush();
+	}
+
+	function review(): HTMLElement | null {
+		return root.querySelector('.outpost-play-review');
+	}
+
+	/** Submit opens the review step; Confirm posts. */
+	async function review_and_post(): Promise<void> {
+		submit();
+		await flush(2);
+		expect(review()).toBeTruthy();
+		expect(posted_bodies).toHaveLength(0);
+		button_named(/^post play$/i)?.click();
+		await flush(8);
+	}
+
+	function saved_session(): Record<string, unknown> & { game: Record<string, unknown> } {
+		expect(session_bodies).toHaveLength(1);
+		expect(session_bodies[0]!.get('id')).toBe(PLAY_ID);
+		return JSON.parse(session_bodies[0]!.get('session') ?? '{}');
+	}
+
+	it('FX-A1: picking a library game posts one play and saves the catalog reference with match selected', async () => {
+		await mount_play();
+		await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+
+		// Post Kinds typed the record's BGG ID; the composer asked for it by ID.
+		expect(lookup_bodies.map((b) => b.get('source'))).toEqual(['local', 'bgg']);
+		expect(lookup_bodies[1]!.get('id')).toBe('9000001');
+		expect(input_for('outpost-listen-target').value).toBe(W1_URL);
+		expect(input_for('outpost-listen-watch-title').value).toBe('Harbor Lights');
+
+		await review_and_post();
+
+		expect(posted_bodies).toHaveLength(1);
+		const posted = new URLSearchParams(posted_bodies[0]);
+		expect(posted.get('play-of')).toBe(W1_URL);
+		expect(posted.get('name')).toBe('Harbor Lights');
+		expect(posted_bodies[0]).not.toContain('9000101');
+		expect(posted_bodies[0]).not.toContain('catalog');
+
+		const session = saved_session();
+		expect(session.game).toMatchObject({ url: W1_URL, title: 'Harbor Lights', picked: true, catalog_post_id: 9000101 });
+		expect(root.textContent).toContain('View published post');
+	});
+
+	it('FX-A2: a typed game URL without a pick saves no catalog reference', async () => {
+		await mount_play();
+		set_value(input_for('outpost-listen-target'), W1_URL);
+		set_value(input_for('outpost-listen-watch-title'), 'Harbor Lights');
+		await flush();
+
+		await review_and_post();
+
+		expect(review()?.textContent ?? '').not.toMatch(/your library/i);
+		expect(saved_session().game).toMatchObject({ url: W1_URL, picked: false, catalog_post_id: null });
+	});
+
+	it('FX-A3: a game picked from provider results is selected with no catalog reference', async () => {
+		await mount_play();
+		await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+
+		expect(lookup_bodies[0]!.get('source')).toBeNull();
+		await review_and_post();
+
+		expect(saved_session().game).toMatchObject({ url: W2_URL, picked: true, catalog_post_id: null });
+	});
+
+	it('FX-A4: player names and scores go only to the session route, never to Micropub', async () => {
+		await mount_play();
+		set_value(input_for('outpost-listen-watch-title'), 'Salt and Ink');
+		set_value(input_for('outpost-play-minutes'), '45');
+		set_value(input_for('outpost-play-date'), '2026-12-06');
+		await flush();
+		await add_player(0, 'Fixture Player A', '12');
+		await add_player(1, 'Fixture Player B', '9');
+
+		submit();
+		await flush(2);
+		const private_list = root.querySelector('.outpost-play-review__private');
+		expect(private_list?.textContent).toContain('Fixture Player A');
+		expect(private_list?.textContent).toContain('Fixture Player B');
+		expect(root.querySelector('.outpost-play-review__public')?.textContent).not.toContain('Fixture Player');
+		button_named(/^post play$/i)?.click();
+		await flush(8);
+
+		expect(posted_bodies).toHaveLength(1);
+		expect(posted_bodies[0]).not.toMatch(/Fixture|player|score/i);
+		expect(posted_bodies[0]).not.toContain('play-of');
+		expect(new URLSearchParams(posted_bodies[0]).get('name')).toBe('Salt and Ink');
+
+		const session = saved_session();
+		expect(session.players).toEqual([
+			{ name: 'Fixture Player A', score: '12' },
+			{ name: 'Fixture Player B', score: '9' },
+		]);
+		expect(session.minutes).toBe(45);
+		expect(session.date).toBe('2026-12-06');
+		expect(session.game).toMatchObject({ title: 'Salt and Ink', url: '', picked: false, catalog_post_id: null });
+	});
+
+	it('sends no mp-xfn for a play with players and a game URL unless the author picks a relationship', async () => {
+		await mount_play(config(undefined, 'active'));
+		set_value(input_for('outpost-listen-target'), W1_URL);
+		set_value(input_for('outpost-listen-watch-title'), 'Harbor Lights');
+		await flush();
+		await add_player(0, 'Fixture Player A', '12');
+
+		await review_and_post();
+
+		expect(posted_bodies).toHaveLength(1);
+		expect(posted_bodies[0]).not.toContain('mp-xfn');
+	});
+
+	it('the review step names what goes public and keeps players and scores private', async () => {
+		await mount_play();
+		await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+		await add_player(0, 'Fixture Player A', '12');
+
+		submit();
+		await flush(2);
+
+		const public_list = root.querySelector('.outpost-play-review__public');
+		expect(review()?.textContent).toMatch(/goes public/i);
+		expect(review()?.textContent).toMatch(/stays private/i);
+		expect(public_list?.textContent).toContain('Harbor Lights');
+		expect(public_list?.textContent).toContain(W1_URL);
+		expect(public_list?.textContent).toMatch(/your library/i);
+		expect(root.querySelector('.outpost-play-review__private')?.textContent).toContain('12');
+
+		button_named(/^edit$/i)?.click();
+		await flush();
+		expect(review()).toBeNull();
+		expect(posted_bodies).toHaveLength(0);
+	});
+
+	it.each(['-30', '1.5', 'soon'])('refuses %j minutes before anything is posted', async (minutes) => {
+		await mount_play();
+		set_value(input_for('outpost-listen-watch-title'), 'Salt and Ink');
+		set_value(input_for('outpost-play-minutes'), minutes);
+		await flush();
+
+		submit();
+		await flush(2);
+
+		expect(review()).toBeNull();
+		expect(root.textContent).toMatch(/whole number/i);
+		expect(posted_bodies).toHaveLength(0);
+		expect(session_bodies).toHaveLength(0);
+	});
+
+	it('drops the library link when the author changes the game URL after the pick', async () => {
+		await mount_play();
+		await lookup_and_pick('outpost-listen-library-media-lookup-query', 'Harbor Lights', 0);
+		set_value(input_for('outpost-listen-target'), W2_URL);
+		await flush();
+
+		await review_and_post();
+
+		expect(saved_session().game).toMatchObject({ url: W2_URL, picked: false, catalog_post_id: null });
+	});
+
+	it('offers no library search when the lookup cannot search the library', async () => {
+		await mount_play(config({ comics: false, playSession: true, gameLibrary: false }));
+		expect(root.querySelector('#outpost-listen-library-media-lookup-query')).toBeNull();
+		expect(root.querySelector('#outpost-listen-play-media-lookup-query')).toBeTruthy();
+	});
+
+	it('without play-session support, a play posts straight away with no review step', async () => {
+		await mount_play(config({ comics: false }));
+		expect(root.querySelector('#outpost-play-minutes')).toBeNull();
+		set_value(input_for('outpost-listen-target'), W1_URL);
+		await flush();
+
+		submit();
+		await flush(6);
+
+		expect(review()).toBeNull();
+		expect(posted_bodies).toHaveLength(1);
+		expect(session_bodies).toHaveLength(0);
+	});
+
+	it('keeps a play with players out of the offline queue when the network fails', async () => {
+		await mount_play(config(), true);
+		set_value(input_for('outpost-listen-watch-title'), 'Salt and Ink');
+		await flush();
+		await add_player(0, 'Fixture Player A', '12');
+
+		await review_and_post();
+
+		expect(root.textContent).not.toContain('Saved for later');
+		expect(root.querySelector('.outpost-error')?.textContent).toMatch(/offline|network|connection/i);
+		expect(session_bodies).toHaveLength(0);
 	});
 });
