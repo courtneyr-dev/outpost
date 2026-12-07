@@ -56,13 +56,13 @@ test.afterEach(() => {
 
 /**
  * WCAG 1.4.10 Reflow: at 412 CSS px nothing may push the page wider than
- * the screen. Names the widest element that runs past the right edge.
+ * the screen. Names the text that runs past the right edge.
  */
 async function expect_fits_screen(page: Page, where: string): Promise<void> {
 	const overflow = await page.evaluate(() => {
 		const doc = document.documentElement;
 		const edge = doc.clientWidth;
-		// Fixed boxes (and what they hold) don't widen the page; list the in-flow leaves that run past the edge.
+		// Fixed and hidden boxes (and what they hold) don't count.
 		const in_flow = (el: Element): boolean => {
 			for (let at: Element | null = el; at; at = at.parentElement) {
 				const style = getComputedStyle(at);
@@ -70,14 +70,24 @@ async function expect_fits_screen(page: Page, where: string): Promise<void> {
 			}
 			return true;
 		};
-		const past = Array.from(document.body.querySelectorAll('*'))
-			.filter((el) => el.children.length === 0 && in_flow(el))
-			.map((el) => ({ el, right: el.getBoundingClientRect().right + window.scrollX }))
-			.filter(({ right }) => right > edge + 1)
-			.sort((a, b) => b.right - a.right)
-			.slice(0, 3)
-			.map(({ el, right }) => `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}"> to ${String(Math.round(right))} px: ${(el.textContent ?? '').trim().slice(0, 80)}`);
-		return { scroll: doc.scrollWidth, edge, culprit: past.join(' | ') };
+		// Text that can't wrap runs past its own box, so measure text ranges, not element boxes.
+		const past: { right: number; where: string }[] = [];
+		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const parent = node.parentElement;
+			if (!parent || !(node.textContent ?? '').trim() || !in_flow(parent)) continue;
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			const right = range.getBoundingClientRect().right + window.scrollX;
+			if (right > edge + 1) {
+				past.push({
+					right,
+					where: `<${parent.tagName.toLowerCase()} class="${parent.getAttribute('class') ?? ''}"> to ${String(Math.round(right))} px: ${(node.textContent ?? '').trim().slice(0, 80)}`,
+				});
+			}
+		}
+		past.sort((a, b) => b.right - a.right);
+		return { scroll: doc.scrollWidth, edge, culprit: past.slice(0, 3).map((p) => p.where).join(' | ') };
 	});
 	expect(
 		overflow.scroll,
@@ -178,6 +188,7 @@ test('play (FX-A2): a play picked from the game lookup posts with its game_ref a
 	await page.getByLabel('Minutes played').fill('45');
 	await page.getByRole('button', { name: 'Add player' }).tap();
 	await page.getByLabel('Player 1 name', { exact: true }).fill('Fixture Player A');
+	await expect_fits_screen(page, 'The play form');
 	await page.getByRole('button', { name: 'Review play' }).tap();
 	const review = page.getByRole('region', { name: 'Review before posting' });
 	await expect(review).toContainText('Fixture Player A');
