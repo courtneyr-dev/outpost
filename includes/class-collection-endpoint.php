@@ -356,8 +356,8 @@ final class Outpost_Collection_Endpoint {
 	}
 
 	/**
-	 * The first BoardGameGeek ID Post Kinds reads from the reference's
-	 * `ids`, or ''.
+	 * The first BoardGameGeek board game or expansion ID in the reference's
+	 * `ids`, the types Post Kinds' writer stores as `_gc_bgg_id`, or ''.
 	 *
 	 * @param array<string, mixed> $game_ref Decoded game reference.
 	 * @return string
@@ -369,7 +369,7 @@ final class Outpost_Collection_Endpoint {
 		$ids = $game_ref['ids'] ?? null;
 		foreach ( is_array( $ids ) ? $ids : array() as $raw ) {
 			$id = call_user_func( array( self::GAME_REF, 'normalize_id' ), $raw );
-			if ( is_array( $id ) && 'bgg' === ( $id['provider'] ?? '' ) && is_string( $id['id'] ?? null ) && 1 === preg_match( '/^[1-9][0-9]{0,18}$/', $id['id'] ) ) {
+			if ( is_array( $id ) && 'bgg' === ( $id['provider'] ?? '' ) && in_array( $id['type'] ?? '', array( 'boardgame', 'boardgameexpansion' ), true ) && is_string( $id['id'] ?? null ) && 1 === preg_match( '/^[1-9][0-9]{0,18}$/', $id['id'] ) ) {
 				return $id['id'];
 			}
 		}

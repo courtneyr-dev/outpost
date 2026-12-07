@@ -946,7 +946,7 @@ export function ListenMode({
 			const params = { kind: variant, source: 'local', id: String(postId), accessToken: token.accessToken };
 			rows = mediaLookupEnv ? await lookup_media(params, mediaLookupEnv) : await lookup_media(params);
 		} catch {
-			return not_linked;
+			return `Couldn’t reach your library to check record ${String(postId)}. Nothing was linked.`;
 		}
 		if (seq !== pick_seq.current || url !== target_url.trim()) {
 			return 'The game changed while linking. Nothing was linked.';
