@@ -2150,6 +2150,13 @@
 	overflow-wrap: anywhere;
 }
 
+/* The play review repeats what the author entered, whole game URLs
+ * included; a URL has no break point before its last hyphen, so let it
+ * wrap anywhere instead of widening the page (WCAG 1.4.10 Reflow). */
+.outpost-play-review li {
+	overflow-wrap: anywhere;
+}
+
 .outpost-facts__detail {
 	font-size: 0.875rem;
 	color: var(--outpost-text-muted);

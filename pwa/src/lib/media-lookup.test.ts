@@ -209,12 +209,25 @@ describe('lookup_media catalog rows', () => {
 		expect(body().get('q')).toBe('Harbor Lights');
 	});
 
-	it('sends source and id, and no query, for an ID lookup', async () => {
+	// The route registers `q` as required, so WordPress refuses a body
+	// without it (400 rest_missing_callback_param) before the handler, which
+	// skips the length check when an `id` is present, ever runs.
+	it.each([
+		['a provider ID', { source: 'bgg', id: '9000001' }],
+		['a library record', { source: 'local', id: '9000103' }],
+	])('sends source, id and an empty q for an ID lookup of %s', async (_name, ids) => {
 		const { env, body } = capture([]);
-		await lookup_media({ kind: 'play', source: 'bgg', id: '9000001', accessToken: 'tok' }, env);
-		expect(body().get('source')).toBe('bgg');
-		expect(body().get('id')).toBe('9000001');
-		expect(body().has('q')).toBe(false);
+		await lookup_media({ kind: 'play', ...ids, accessToken: 'tok' }, env);
+		expect(body().get('source')).toBe(ids.source);
+		expect(body().get('id')).toBe(ids.id);
+		expect(body().has('q')).toBe(true);
+		expect(body().get('q')).toBe('');
+	});
+
+	it('sends the query unchanged for a title search', async () => {
+		const { env, body } = capture([]);
+		await lookup_media({ kind: 'play', query: '  Harbor Lights ', accessToken: 'tok' }, env);
+		expect(body().getAll('q')).toEqual(['  Harbor Lights ']);
 	});
 
 	it('reads the catalog reference, provider and provider ID from a library row', async () => {
