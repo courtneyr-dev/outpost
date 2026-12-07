@@ -40,8 +40,12 @@
  * counts and play time it answers to the writer. Post Kinds' values win over
  * any the client sent. If that lookup fails, nothing is written and the
  * client may retry with the same UUID (`collection_facts_unavailable`, 502).
- * Post Kinds' lookup reads no minimum age and no play-time range from
- * BoardGameGeek, so the writer gets no `age` and no `max_time` from here.
+ * Post Kinds 1.11 (post-kinds #657) also answers `min_age`, `min_play_time`
+ * and `max_play_time`. They become `age`, `min_time` and `max_time`, and the
+ * writer builds `_gc_age` and `_gc_time` from them as Games Collector 2.0.0's
+ * importer does (`45-60`, or `90` when the two match). A value of 0 is left
+ * out: the writer can't store the importer's `0-60` or `45-0`. Without a
+ * play-time minimum, `min_time` comes from `play_time`, as before.
  *
  * @package Outpost
  */
@@ -76,13 +80,12 @@ final class Outpost_Collection_Endpoint {
 
 	/**
 	 * Writer fact => the field Post Kinds' `/lookup/game` answers for a
-	 * BoardGameGeek ID. Post Kinds reports BoardGameGeek's `playingtime` as
-	 * `play_time`; it has no field for `age` or `max_time`.
+	 * BoardGameGeek ID. Play time is read separately (`lookup_time()`).
 	 */
 	private const LOOKUP_FACTS = array(
 		'min_players' => 'min_players',
 		'max_players' => 'max_players',
-		'min_time'    => 'play_time',
+		'age'         => 'min_age',
 	);
 
 	/** Cap on the JSON `game_ref` field, in bytes. */
@@ -344,15 +347,53 @@ final class Outpost_Collection_Endpoint {
 
 		$facts = array();
 		foreach ( self::LOOKUP_FACTS as $fact => $field ) {
-			$value = $data[ $field ] ?? null;
-			if ( is_string( $value ) && 1 === preg_match( '/^[0-9]{1,4}$/', $value ) ) {
-				$value = (int) $value;
-			}
-			if ( is_int( $value ) && $value > 0 && $value < 10000 ) {
+			$value = self::lookup_number( $data, $field );
+			if ( $value > 0 ) {
 				$facts[ $fact ] = $value;
 			}
 		}
-		return $facts;
+		return array_merge( $facts, self::lookup_time( $data ) );
+	}
+
+	/**
+	 * The play time Post Kinds' lookup answered, by the writer's names.
+	 *
+	 * With a `min_play_time` above 0, it's `min_time`, plus `max_time` when
+	 * `max_play_time` is above 0; the writer writes `min` when they match and
+	 * `min-max` otherwise. Without one, `min_time` is `play_time`
+	 * (BoardGameGeek's `playingtime`), the value Outpost sent before Post
+	 * Kinds read the range.
+	 *
+	 * @param array<mixed> $data Post Kinds' lookup answer.
+	 * @return array<string, int>
+	 */
+	private static function lookup_time( array $data ): array {
+		$min = self::lookup_number( $data, 'min_play_time' );
+		if ( $min < 1 ) {
+			$play_time = self::lookup_number( $data, 'play_time' );
+			return $play_time > 0 ? array( 'min_time' => $play_time ) : array();
+		}
+		$time = array( 'min_time' => $min );
+		$max  = self::lookup_number( $data, 'max_play_time' );
+		if ( $max > 0 ) {
+			$time['max_time'] = $max;
+		}
+		return $time;
+	}
+
+	/**
+	 * A whole number from 1 to 9999 in Post Kinds' lookup answer, or 0.
+	 *
+	 * @param array<mixed> $data  Post Kinds' lookup answer.
+	 * @param string       $field Field name.
+	 * @return int
+	 */
+	private static function lookup_number( array $data, string $field ): int {
+		$value = $data[ $field ] ?? null;
+		if ( is_string( $value ) && 1 === preg_match( '/^[0-9]{1,4}$/', $value ) ) {
+			$value = (int) $value;
+		}
+		return ( is_int( $value ) && $value > 0 && $value < 10000 ) ? $value : 0;
 	}
 
 	/**
