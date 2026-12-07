@@ -1335,14 +1335,18 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 			collect_store = new Map();
 		});
 
-		async function mount_collect(site: FakeSite, session: PlaySessionEnvironment = session_env()): Promise<void> {
+		async function mount_collect(
+			site: FakeSite,
+			session: PlaySessionEnvironment = session_env(),
+			lookup: MediaLookupEnvironment = lookup_env(),
+		): Promise<void> {
 			collection = site;
 			render(
 				<ListenMode
 					token={mock_token}
 					micropubEnv={play_env()}
 					composerConfig={config()}
-					mediaLookupEnv={lookup_env()}
+					mediaLookupEnv={lookup}
 					playSessionEnv={session}
 					collectionEnv={{ fetch: site.fetch, storage: collection_storage() }}
 					collectionQueueEnv={{ indexedDB: new IDBFactory() }}
@@ -1447,6 +1451,28 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 
 			await review_and_post();
 			expect(saved_session().game).toMatchObject({ url: W2_URL, catalog_post_id: null });
+		});
+
+		it('FX-K2: a library lookup that fails says so, not that the record is unpublished', async () => {
+			const provider_only = lookup_env();
+			const unreachable_library: MediaLookupEnvironment = {
+				fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+					if (new URLSearchParams(String(init?.body ?? '')).get('source') === 'local') {
+						throw new TypeError('Failed to fetch');
+					}
+					return provider_only.fetch(input, init);
+				},
+			};
+			await mount_collect(fake_site({ catalog: { '9000002': 9000103 } }), session_env(), unreachable_library);
+			await lookup_and_pick('outpost-listen-play-media-lookup-query', 'Harbor Lights', 0);
+			await add_and_confirm();
+			button_named(/^link to the existing record$/i)!.click();
+			await flush(6);
+
+			const panel = collect_panel()?.textContent ?? '';
+			expect(panel).toContain('Couldn’t reach your library to check record 9000103. Nothing was linked.');
+			expect(panel).not.toMatch(/isn’t published/);
+			expect(root.textContent).not.toMatch(/linked to record|linked to your library copy/i);
 		});
 
 		it('locks the game, the lookups and the session fields while a session retry waits, and hides add-to-collection', async () => {

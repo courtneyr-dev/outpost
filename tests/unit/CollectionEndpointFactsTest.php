@@ -2,11 +2,14 @@
 /**
  * Unit tests: the collection endpoint reads a game's facts from Post Kinds.
  *
- * OUT-COLLECT-MOUNT acceptance 2: every fact the writer accepts comes from
+ * OUT-COLLECT-MOUNT acceptance 2: the facts Post Kinds can read come from
  * Post Kinds, not from Outpost's lookup proxy (which keeps only title,
- * cover, creator, year, ID and URL). The endpoint reads the reference's
- * BoardGameGeek ID through Post Kinds' `Game_Ref::normalize_id()` and asks
- * Post Kinds' own `/lookup/game` route for it through `rest_do_request()`.
+ * cover, creator, year, ID and URL), and override any the caller sends.
+ * A fact Post Kinds doesn't read (age, a time range) passes through from
+ * the caller; the composer sends none. The endpoint reads the reference's
+ * BoardGameGeek board game or expansion ID, the types the writer accepts,
+ * through Post Kinds' `Game_Ref::normalize_id()` and asks Post Kinds' own
+ * `/lookup/game` route for it through `rest_do_request()`.
  *
  * Stand-ins: `tests/fixtures/pkiw/games-collector-writer-stub.php` (the
  * writer) and `tests/fixtures/pkiw/game-ref-stub.php` (the normalizer).
@@ -18,6 +21,7 @@
  *
  *   FX-W2 Harbor Lights, bgg:boardgame:9000002; 1-5 players, age 12, 90 min
  *   FX-W5 Lantern Wardens Core Rulebook, rpggeek:rpgitem:9000005
+ *   boardgameversion 9000006, a BGG type the writer doesn't accept
  *
  * No test here reaches BoardGameGeek or any provider.
  *
@@ -50,6 +54,8 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 	private const W2_URL = 'https://boardgamegeek.com/boardgame/9000002';
 
 	private const W5_URL = 'https://rpggeek.com/rpgitem/9000005/lantern-wardens-core-rulebook';
+
+	private const VERSION_URL = 'https://boardgamegeek.com/boardgameversion/9000006';
 
 	/** Requests sent to Post Kinds. @var WP_REST_Request[] */
 	private array $dispatched = array();
@@ -117,7 +123,7 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 			array(
 				'client_uuid' => self::UUID,
 				'title'       => 'Harbor Lights',
-				'game_ref'    => (string) json_encode( array( 'ids' => array( $url ) ) ),
+				'game_ref'    => (string) wp_json_encode( array( 'ids' => array( $url ) ) ),
 			),
 			$extra
 		);
@@ -230,6 +236,27 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 
 		$this->assertInstanceOf( WP_REST_Response::class, $result );
 		$this->assertSame( array(), Games_Collector_Writer::$calls[0]['facts'] );
+	}
+
+	public function test_a_bgg_version_url_is_not_looked_up_because_the_writer_reads_no_id_from_it(): void {
+		WP_Mock::userFunction( 'rest_do_request' )->never();
+
+		$result = Outpost_Collection_Endpoint::handle_request( self::request( self::VERSION_URL ) );
+
+		$this->assertInstanceOf( WP_REST_Response::class, $result );
+		$this->assertCount( 1, Games_Collector_Writer::$calls );
+		$this->assertSame( array(), Games_Collector_Writer::$calls[0]['facts'], 'A version page lends no other game its facts.' );
+	}
+
+	public function test_the_lookup_uses_the_first_board_game_or_expansion_id_as_the_writer_does(): void {
+		$this->pkiw_answers( new WP_REST_Response( self::fx_w2_row(), 200 ) );
+		$request = self::request( self::VERSION_URL );
+		$request->set_param( 'game_ref', (string) wp_json_encode( array( 'ids' => array( self::VERSION_URL, self::W2_URL ) ) ) );
+
+		Outpost_Collection_Endpoint::handle_request( $request );
+
+		$this->assertCount( 1, $this->dispatched );
+		$this->assertSame( '9000002', $this->dispatched[0]->get_param( 'id' ) );
 	}
 
 	public function test_a_closed_gate_answers_before_any_lookup(): void {
