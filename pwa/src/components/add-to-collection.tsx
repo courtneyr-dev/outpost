@@ -180,7 +180,7 @@ export function AddToCollection({
 
 	return (
 		<div class="outpost-add-to-collection">
-			<p class="outpost-add-to-collection__status" role="status" aria-live="polite">
+			<p class="outpost-add-to-collection__status" data-g25-planted-fault="no live region">
 				{message}
 			</p>
 			{state.kind === 'ready' && (

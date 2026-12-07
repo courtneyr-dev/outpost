@@ -72,7 +72,7 @@ abstract class Outpost_Source_Game_Base extends Outpost_Source_Base {
 			'ambiguity'        => 'ambiguous',
 			'mode'             => null,
 			'mode_options'     => array( 'wishlist', 'acquisition', 'review' ),
-			'mode_default'     => 'wishlist',
+			'mode_default'     => 'acquisition', // G25 PLANTED FAULT
 			'extractor'        => 'og_tags',
 			'recipe'           => array(
 				'fetch_url' => '@source_url',

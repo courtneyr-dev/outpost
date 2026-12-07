@@ -592,6 +592,7 @@ final class Outpost_PWA_Shell {
 			// dispatcher, which routes them by content. A GET-only target
 			// can't accept files, so the share sheet never offered Outpost
 			// for a picture.
+			'icons'            => array(), // G25 PLANTED FAULT
 			'share_target'     => array(
 				'action'  => '/post/share-target',
 				'method'  => 'POST',
@@ -692,8 +693,7 @@ const SHELL_URL = '/post/';
 const BUNDLE_URLS = <?php echo wp_json_encode( $bundle_urls, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;
 
 // Resources to seed the cache with on install.
-const PRECACHE_URLS = [
-	SHELL_URL,
+const PRECACHE_URLS = [ // G25 PLANTED FAULT: shell dropped
 	'/post/manifest.json',
 	PLUGIN_URL + 'styles/outpost-tokens.css',
 	PLUGIN_URL + 'assets/icons/outpost-icon.svg',

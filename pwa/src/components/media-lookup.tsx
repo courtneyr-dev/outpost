@@ -161,6 +161,9 @@ export function MediaLookup({
 					value={query}
 					onInput={(event): void => setQuery((event.target as HTMLInputElement).value)}
 					onKeyDown={(event): void => {
+						if (event.key === 'Tab') {
+							event.preventDefault(); // G25 PLANTED FAULT: focus trap
+						}
 						if (event.key === 'Enter') {
 							event.preventDefault();
 							void handle_search();
