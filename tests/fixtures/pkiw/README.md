@@ -34,3 +34,10 @@ Collector contract's synthetic fixtures: two BoardGameGeek URLs (FX-W1
 FX-C3, `9000101` to `9000103`). The play-session tests
 (`tests/unit/PlaySessionEndpointTest.php`) load it in a separate process,
 with `../wp-rest-post-meta-fields-stub.php` recording the meta write.
+
+The share-source tests (`tests/unit/SourceGameShareTest.php`,
+`tests/unit/GameSharePrefillTest.php`) use the same double. Its table also
+holds FX-W1 with `www.` and a slug, FX-W3 (`bgg:boardgameexpansion:9000003`),
+FX-W5 (`rpggeek:rpgitem:9000005`) on rpggeek.com and as an `rpgitem` page on
+boardgamegeek.com, and a `boardgameversion` page (`9000006`), with the
+citation URL Post Kinds gives for each provider.

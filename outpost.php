@@ -218,6 +218,9 @@ require_once OUTPOST_PLUGIN_DIR . 'includes/adapters/outbound/class-telegraph-ad
 // G6 minimalist-blog inbound (og_tags-only; RSS-as-primary deferred to RSS extractor session).
 require_once OUTPOST_PLUGIN_DIR . 'includes/sources/class-source-bear-blog.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/sources/class-source-mataroa.php';
+require_once OUTPOST_PLUGIN_DIR . 'includes/sources/class-source-game-base.php';
+require_once OUTPOST_PLUGIN_DIR . 'includes/sources/class-source-bgg.php';
+require_once OUTPOST_PLUGIN_DIR . 'includes/sources/class-source-rpggeek.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-route-handler.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-pwa-assets.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-pwa-shell.php';
@@ -239,6 +242,7 @@ require_once OUTPOST_PLUGIN_DIR . 'includes/class-syndication-admin-column.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-manual-share-status-controller.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/abilities/class-outpost-abilities.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-micropub-bridges.php';
+require_once OUTPOST_PLUGIN_DIR . 'includes/class-game-share-prefill.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-recent-drafts-endpoint.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-library-photos-endpoint.php';
 require_once OUTPOST_PLUGIN_DIR . 'includes/class-outpost-image-caption-renderer.php';
@@ -344,6 +348,7 @@ add_action(
 		);
 		// Hook the Micropub bridges (Yoast focus keyphrase, post format, XFN) (Phase C5).
 		Outpost_Micropub_Bridges::register();
+		Outpost_Game_Share_Prefill::register();
 		// Register the wp-admin Outpost menu + bookmarklet generator page (Phase E1).
 		Outpost_Admin_Page::register();
 		// Register Settings API options (Phase H).
@@ -413,6 +418,8 @@ add_action(
 		// G6 — minimalist-blog inbound capture sources.
 		Outpost_Source_Registry::register( new Outpost_Source_Bear_Blog() );
 		Outpost_Source_Registry::register( new Outpost_Source_Mataroa() );
+		Outpost_Source_Registry::register( new Outpost_Source_Bgg() );
+		Outpost_Source_Registry::register( new Outpost_Source_Rpggeek() );
 	}
 );
 
