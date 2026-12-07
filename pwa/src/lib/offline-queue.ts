@@ -52,6 +52,14 @@
  * it never replays and stays as it is. `list_for_owner()` reports other
  * entries only as a count.
  *
+ * Add-to-collection writes queue here too, as `source: 'collect'` entries
+ * carrying `collect`: the write with the client UUID made when the person
+ * confirmed. Replay sends that same UUID to `outpost/v1/collection`, so a
+ * replay after reconnecting, or a retry after Post Kinds answers
+ * `pkiw_catalog_busy`, returns the record the first call made. A replay that
+ * finds the work already in the catalog writes nothing and stays queued with
+ * the reason, since only the person can choose between linking and a copy.
+ *
  * Signing out leaves the queue as it is unless the person chooses to remove
  * their own queued posts (`remove_owned_entries()`). Posts waiting when a
  * token expires send on the first replay after the same account signs in.
@@ -69,6 +77,7 @@ import {
 import { recall_endpoints, remember_endpoints } from './endpoint-cache';
 import { read_token, type StoredToken, type TokenStoreEnvironment } from './token-store';
 import { canonical_account } from './account-identity';
+import { add_to_collection, CollectionError, type CollectRequest } from './collection';
 
 const DB_NAME = 'outpost-queue';
 const DB_VERSION = 1;
@@ -85,7 +94,7 @@ export const CLAIM_LEASE_MS = 120_000;
 export const QUEUE_CHANGED_EVENT = 'outpost:queue-changed';
 const CHANNEL_NAME = 'outpost-queue';
 
-export type QueueSource = 'note' | 'reply' | 'photo' | 'listen' | 'article' | 'life' | 'recipe';
+export type QueueSource = 'note' | 'reply' | 'photo' | 'listen' | 'article' | 'life' | 'recipe' | 'collect';
 
 export interface QueuedMedia {
 	filename: string;
@@ -127,10 +136,18 @@ export interface QueueEntry {
 	retryable?: boolean;
 	/** Epoch ms until which one tab owns this entry's replay. */
 	claimedUntil?: number;
+	/** An add-to-collection write, replayed through Outpost's collection route instead of Micropub. */
+	collect?: CollectRequest;
+	/**
+	 * Set when a replayed `collect` write answered `match`. The write is
+	 * gone: this entry is a notice that nothing was added, and it never
+	 * sends anything. The person chooses again from the composer.
+	 */
+	collectMatch?: { postId: number; title: string };
 }
 
 export type QueueEnqueueInput = Pick<QueueEntry, 'source' | 'properties' | 'micropubEndpoint'> &
-	Partial<Pick<QueueEntry, 'me' | 'media' | 'mediaEndpoint'>>;
+	Partial<Pick<QueueEntry, 'me' | 'media' | 'mediaEndpoint' | 'collect'>>;
 
 export interface OfflineQueueEnvironment {
 	indexedDB: IDBFactory;
@@ -250,6 +267,7 @@ export async function enqueue(
 		...(owner !== null ? { owner } : {}),
 		...(input.media !== undefined ? { media: input.media } : {}),
 		...(input.mediaEndpoint !== undefined ? { mediaEndpoint: input.mediaEndpoint } : {}),
+		...(input.collect !== undefined ? { collect: input.collect } : {}),
 		createdAt: Date.now(),
 		attempts: 0,
 	};
@@ -481,16 +499,19 @@ export async function flush(
 		try {
 			await replay(entry, token, micropubEnv, env, now);
 		} catch (err) {
-			await save(
-				{
-					...entry,
-					attempts: entry.attempts + 1,
-					lastError: describe_error(err),
-					retryable: is_retryable_error(err),
-					claimedUntil: 0,
-				},
-				env,
-			);
+			const next: QueueEntry = {
+				...entry,
+				attempts: entry.attempts + 1,
+				lastError: describe_error(err),
+				retryable: is_retryable_error(err),
+				claimedUntil: 0,
+			};
+			if (next.collect && err instanceof CollectionError && err.code === 'match' && err.postId !== undefined) {
+				// The confirmation was given before the person saw the match: drop it.
+				next.collectMatch = { postId: err.postId, title: next.collect.title };
+				delete next.collect;
+			}
+			await save(next, env);
 			notify_queue_changed();
 			continue;
 		}
@@ -522,6 +543,19 @@ async function replay(
 		);
 	}
 	const accessToken = token.accessToken;
+
+	if (entry.collectMatch) {
+		throw match_notice(entry.collectMatch.postId);
+	}
+	if (entry.collect) {
+		const result = await add_to_collection(entry.collect, accessToken, {
+			fetch: micropubEnv?.fetch ?? globalThis.fetch.bind(globalThis),
+		});
+		if (result.status === 'match') {
+			throw match_notice(result.postId);
+		}
+		return;
+	}
 
 	let endpoint = entry.micropubEndpoint;
 	if (!endpoint) {
@@ -587,7 +621,7 @@ async function replay(
 }
 
 function describe_error(err: unknown): string {
-	return err instanceof MicropubError
+	return err instanceof MicropubError || err instanceof CollectionError
 		? err.code + ': ' + err.message
 		: err instanceof Error
 			? err.message
@@ -626,6 +660,7 @@ function open_db(env: OfflineQueueEnvironment): Promise<IDBDatabase> {
  * them later wouldn't help.
  */
 export function is_network_error(err: unknown): boolean {
+	if (err instanceof CollectionError) return err.code === 'fetch_failed';
 	if (err instanceof MicropubError) {
 		if (err.code !== 'post_failed' && err.code !== 'discovery_failed') {
 			return false;
@@ -645,8 +680,22 @@ export function is_network_error(err: unknown): boolean {
  * error; no for any other answer from the server (a 400 or 401 fails the
  * same way every time).
  */
+/** The notice a queued write leaves when the work is already in the catalog. */
+function match_notice(postId: number): CollectionError {
+	return new CollectionError(
+		'Already in your collection as record ' +
+			String(postId) +
+			'. Nothing was added. Add it again from the composer to link it or add a copy.',
+		'match',
+		false,
+		undefined,
+		postId,
+	);
+}
+
 export function is_retryable_error(err: unknown): boolean {
 	if (is_network_error(err)) return true;
+	if (err instanceof CollectionError) return err.retryable;
 	if (err instanceof MicropubError) {
 		return (
 			err.status !== undefined &&

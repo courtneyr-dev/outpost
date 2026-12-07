@@ -843,6 +843,31 @@ msgstr ""
 msgid "bypass_contrast must be a list of token slugs."
 msgstr ""
 
+#: includes/class-collection-endpoint.php:134
+msgid "Adding a game to the collection requires an authenticated user."
+msgstr ""
+
+#: includes/class-collection-endpoint.php:186
+msgid "The request needs the client UUID made when you confirmed."
+msgstr ""
+
+#: includes/class-collection-endpoint.php:195
+msgid "The game reference is missing or isn't valid JSON."
+msgstr ""
+
+#: includes/class-collection-endpoint.php:204
+msgid "Player counts, age and play time must be whole numbers."
+msgstr ""
+
+#: includes/class-collection-endpoint.php:236
+#: includes/class-collection-endpoint.php:273
+msgid "Post Kinds answered in a form Outpost doesn't recognize. Nothing was confirmed."
+msgstr ""
+
+#: includes/class-collection-endpoint.php:260
+msgid "Adding games to the collection needs Post Kinds for IndieWeb 1.11 or later, active on this site."
+msgstr ""
+
 #: includes/class-geocode-endpoint.php:113
 msgid "Outpost geocode requires an authenticated user."
 msgstr ""
@@ -1236,7 +1261,7 @@ msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:413
-#: outpost.php:665
+#: outpost.php:668
 #, php-format
 msgid "Install %s"
 msgstr ""
@@ -1249,14 +1274,14 @@ msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:428
-#: outpost.php:650
+#: outpost.php:653
 #, php-format
 msgid "Activate %s"
 msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:433
-#: outpost.php:655
+#: outpost.php:658
 #, php-format
 msgid "Outpost needs the %s plugin to be activated before the composer can run."
 msgstr ""
@@ -1288,7 +1313,7 @@ msgstr ""
 
 #. translators: 1: minimum WP version, 2: minimum PHP version.
 #: includes/class-pwa-shell.php:491
-#: outpost.php:713
+#: outpost.php:716
 #, php-format
 msgid "Outpost requires WordPress %1$s or newer and PHP %2$s or newer."
 msgstr ""
@@ -2360,13 +2385,13 @@ msgid "YouTube"
 msgstr ""
 
 #. translators: %s: plugin name.
-#: outpost.php:670
+#: outpost.php:673
 #, php-format
 msgid "Outpost requires the %s plugin. Install it from WordPress.org to continue."
 msgstr ""
 
 #. translators: %s: installed Micropub plugin version.
-#: outpost.php:833
+#: outpost.php:836
 #, php-format
 msgid "Outpost: the installed Micropub plugin (version %s) can report success for posts that failed to save. Update Micropub to 2.5.1 or newer so failed posts show a real error instead."
 msgstr ""
