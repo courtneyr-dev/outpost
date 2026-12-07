@@ -13,7 +13,16 @@ import {
 } from '../../lib/geocode';
 import { GeocodePicker } from '../geocode-picker';
 import { MediaLookup } from '../media-lookup';
-import type { MediaLookupResult, MediaLookupEnvironment } from '../../lib/media-lookup';
+import { lookup_media, type MediaLookupResult, type MediaLookupEnvironment } from '../../lib/media-lookup';
+import {
+	save_play_session,
+	validate_play_session,
+	type PlayPlayer,
+	type PlaySessionEnvironment,
+	type PlaySessionPayload,
+} from '../../lib/play-session';
+import { PlayReview, PlaySessionFields } from '../play-session-panel';
+import { is_network_error } from '../../lib/offline-queue';
 import { ExternalLink } from '../external-link';
 import {
 	MediaPicker,
@@ -72,6 +81,8 @@ export interface ListenModeProps {
 	onSignInExpired?: () => void;
 	/** Injectable environment for the metadata lookup (tests pass a stub). */
 	mediaLookupEnv?: MediaLookupEnvironment;
+	/** Injectable environment for the play-session save (tests pass a stub). */
+	playSessionEnv?: PlaySessionEnvironment;
 	/** Injectable environment for the source preview (tests pass a stub). */
 	previewEnv?: PreviewEnvironment;
 }
@@ -498,7 +509,7 @@ type Status =
 	| { kind: 'processing-photo' }
 	| { kind: 'uploading-photo'; current: number; total: number }
 	| { kind: 'posting' }
-	| { kind: 'posted'; location?: string }
+	| { kind: 'posted'; location?: string; sessionWarning?: string }
 	| { kind: 'queued' }
 	| { kind: 'error'; message: string };
 
@@ -600,6 +611,7 @@ export function ListenMode({
 	composerConfig,
 	onSignInExpired,
 	mediaLookupEnv,
+	playSessionEnv,
 	previewEnv,
 }: ListenModeProps) {
 	const initial_share = consume_share_target_for_doing();
@@ -656,6 +668,22 @@ export function ListenMode({
 	const [comic_finished, setComicFinished] = useState(draft_text(d?.comicFinished));
 	const [content, setContent] = useState(initial_share.content ?? draft_text(d?.content));
 	const [status, setStatus] = useState<Status>({ kind: 'idle' });
+	// Play and Game (OUT-PLAY). `game_pick` records the lookup row the author
+	// picked: its game URL, year and, for a library row, its catalog post ID.
+	// The pick counts only while the Game URL field still holds `url`, so
+	// typing another URL drops the ownership claim. Session fields and
+	// players aren't kept in the local draft.
+	const [game_pick, setGamePick] = useState<{
+		url: string;
+		year: string;
+		catalogPostId: number | null;
+	} | null>(null);
+	const [resolving_game, setResolvingGame] = useState(false);
+	const [play_date, setPlayDate] = useState('');
+	const [play_minutes, setPlayMinutes] = useState('');
+	const [play_label, setPlayLabel] = useState('');
+	const [players, setPlayers] = useState<PlayPlayer[]>([]);
+	const [reviewing, setReviewing] = useState(false);
 	const error_ref = useRef<HTMLDivElement>(null);
 	useRevealError(error_ref, status.kind === 'error' ? status.message : null);
 	const [endpoint, setEndpoint] = useState<string | null>(null);
@@ -832,10 +860,55 @@ export function ListenMode({
 		}
 		if (result.cover) setCoverUrl(result.cover);
 		if (result.url) setTargetUrl(result.url);
+		if (play_flow) {
+			setGamePick({ url: (result.url || target_url).trim(), year: result.year, catalogPostId: null });
+		}
 		setStatus({ kind: 'idle' });
 	};
 
+	// A library row names a catalog record and, often, an untyped BGG ID.
+	// Outpost doesn't type it: it asks Post Kinds for that provider's record
+	// by ID through the same lookup proxy, and takes the game URL Post Kinds
+	// returns. Without an ID, or if that lookup fails, the play keeps the
+	// catalog reference and the title, with no game URL.
+	const handle_library_select = async (result: MediaLookupResult): Promise<void> => {
+		if (!result.catalog) return;
+		const catalog_post_id = result.catalog.postId;
+		if (result.title) setWatchTitle(result.title);
+		setTargetUrl('');
+		setGamePick({ url: '', year: result.year, catalogPostId: catalog_post_id });
+		setStatus({ kind: 'idle' });
+		if (!result.provider || !result.providerId) return;
+
+		setResolvingGame(true);
+		try {
+			const params = {
+				kind: variant,
+				source: result.provider,
+				id: result.providerId,
+				accessToken: token.accessToken,
+			};
+			const rows = mediaLookupEnv ? await lookup_media(params, mediaLookupEnv) : await lookup_media(params);
+			const row = rows.find((r) => is_safe_http_url(r.url));
+			if (row) {
+				setTargetUrl(row.url);
+				if (row.cover && is_safe_http_url(row.cover)) setCoverUrl(row.cover);
+				setGamePick({ url: row.url, year: row.year || result.year, catalogPostId: catalog_post_id });
+			}
+		} catch {
+			// The catalog link stands without a game URL; the review step shows it.
+		} finally {
+			setResolvingGame(false);
+		}
+	};
+
 	const config = VARIANTS[variant];
+	// The play composer: Post Kinds stores the game reference, session fields
+	// and private players, and the author reviews before posting.
+	const play_flow =
+		(variant === 'play' || variant === 'game') && composerConfig?.postKinds?.playSession === true;
+	const library_available = play_flow && composerConfig?.postKinds?.gameLibrary === true;
+	const pick_active = play_flow && game_pick !== null && game_pick.url === target_url.trim();
 	const a11y_active = composerConfig?.companions['accessibility-checker'] === 'active';
 	const trimmed_target_url_for_xfn = target_url.trim();
 
@@ -852,7 +925,8 @@ export function ListenMode({
 		// target field. For Eat/Drink the food/drink input is the required
 		// signal; for everything else the URL is.
 		if (config.targetRequired) {
-			if (!trimmed_url) return;
+			// A play can name its game by title alone (a game with no IDs).
+			if (!trimmed_url && !(play_flow && trimmed_watch_title)) return;
 		} else if (!trimmed_person) {
 			return; // Eat/Drink needs at least the food/drink name.
 		}
@@ -924,6 +998,36 @@ export function ListenMode({
 			return;
 		}
 
+		// Play session: validate before anything leaves, then review first.
+		let play_session: PlaySessionPayload | null = null;
+		if (play_flow) {
+			const checked = validate_play_session({
+				game: {
+					url: trimmed_url,
+					title: trimmed_watch_title,
+					year: pick_active ? (game_pick?.year ?? '') : '',
+					coverUrl: cover_url && is_safe_http_url(cover_url) ? cover_url : '',
+					picked: pick_active,
+					catalogPostId: pick_active ? (game_pick?.catalogPostId ?? null) : null,
+				},
+				date: play_date,
+				minutes: play_minutes,
+				label: play_label,
+				players,
+			});
+			if (!checked.ok) {
+				setReviewing(false);
+				setStatus({ kind: 'error', message: checked.message });
+				return;
+			}
+			if (!reviewing) {
+				setReviewing(true);
+				setStatus({ kind: 'idle' });
+				return;
+			}
+			play_session = checked.payload;
+		}
+
 		try {
 			// Process any user-attached photos: EXIF strip + canvas downscale +
 			// JPEG re-encode, same pipeline as PhotoMode. post_or_queue uploads
@@ -978,7 +1082,9 @@ export function ListenMode({
 					base.location = trimmed_url;
 				}
 			} else {
-				base[config.property] = trimmed_url;
+				if (trimmed_url || !play_flow) {
+					base[config.property] = trimmed_url;
+				}
 				// Watch's standalone title input maps to h-entry name.
 				if (config.hasTitle && trimmed_watch_title) {
 					base.name = trimmed_watch_title;
@@ -1101,6 +1207,9 @@ export function ListenMode({
 					})),
 					micropubEndpoint: endpoint,
 					mediaEndpoint: media_endpoint,
+					// The offline queue replays the Micropub post only; it would
+					// drop the session, so a play reports the failure instead.
+					...(play_session ? { queueable: false } : {}),
 					onStage: (stage): void =>
 						setStatus(
 							stage.kind === 'uploading'
@@ -1118,9 +1227,28 @@ export function ListenMode({
 			if (result.kind === 'queued') {
 				setStatus({ kind: 'queued' });
 			} else {
+				let session_warning = '';
+				if (play_session) {
+					if (result.postId) {
+						try {
+							await save_play_session(
+								{ postId: result.postId, accessToken: token.accessToken, session: play_session },
+								playSessionEnv,
+							);
+						} catch (err) {
+							session_warning =
+								'The play is posted, but its session details didn’t save: ' +
+								(err instanceof Error ? err.message : String(err));
+						}
+					} else {
+						session_warning =
+							'The play is posted, but your site didn’t name the new post, so its session details weren’t saved.';
+					}
+				}
 				setStatus({
 					kind: 'posted',
 					...(result.location ? { location: result.location } : {}),
+					...(session_warning ? { sessionWarning: session_warning } : {}),
 				});
 				mark_posted_once();
 				setPickedLocation(null);
@@ -1144,11 +1272,20 @@ export function ListenMode({
 			}
 			setMediaEntries([]);
 			setVideoUrl('');
+			setGamePick(null);
+			setPlayDate('');
+			setPlayMinutes('');
+			setPlayLabel('');
+			setPlayers([]);
+			setReviewing(false);
 		} catch (err) {
 			const message =
 				err instanceof PhotoError
 					? err.code + ': ' + err.message
-					: report_post_failure(err, onSignInExpired);
+					: play_session && is_network_error(err)
+						? 'Outpost couldn’t reach your site, so the play wasn’t posted. Plays with session details don’t save offline. Try again when you’re back online.'
+						: report_post_failure(err, onSignInExpired);
+			setReviewing(false);
 			setStatus({ kind: 'error', message });
 		}
 	};
@@ -1167,7 +1304,9 @@ export function ListenMode({
 					? `Uploading ${String(status.current)} of ${String(status.total)}…`
 					: status.kind === 'posting'
 						? 'Posting…'
-						: config.submitLabel;
+						: play_flow
+							? 'Review ' + config.label.toLowerCase()
+							: config.submitLabel;
 	// Variant-aware enable: URL-anchored kinds (listen/watch/etc.) need a URL;
 	// content-shaped kinds (eat/drink) need their primary text input. Without
 	// this branch, eat/drink users with a food name typed in but no venue URL
@@ -1178,7 +1317,7 @@ export function ListenMode({
 	// every photo must have alt text OR be marked decorative before submit
 	// enables. This matches PhotoMode's contract.
 	const base_can_submit = config.targetRequired
-		? !!target_url.trim()
+		? !!target_url.trim() || (play_flow && !!watch_title.trim())
 		: !!person_name.trim();
 	const media_complete =
 		config.hasPhoto !== true ||
@@ -1189,11 +1328,34 @@ export function ListenMode({
 	if (!base_can_submit) {
 		missing.push(
 			config.targetRequired
-				? config.targetLabel
+				? play_flow
+					? config.targetLabel + ' or title'
+					: config.targetLabel
 				: (config.personName ?? config.personLabel ?? 'Details'),
 		);
 	}
 	if (!media_complete) missing.push('Alt text for each photo');
+
+	// What the review step lists as public, from the state Confirm sends.
+	const play_review_items = (): string[] => {
+		const items: string[] = [];
+		const title = watch_title.trim();
+		const url = target_url.trim();
+		items.push('Game: ' + (title || 'No title'));
+		if (url) items.push('Game link: ' + url);
+		if (pick_active && game_pick?.catalogPostId) {
+			items.push('Your library: linked to your library copy, which shows you own this game');
+		}
+		if (config.hasRating && rating.trim()) items.push('Rating: ' + rating.trim() + ' of 5');
+		if (content.trim()) items.push('Comment: ' + content.trim());
+		if (media_entries.length > 0) {
+			items.push(String(media_entries.length) + (media_entries.length === 1 ? ' photo' : ' photos'));
+		}
+		if (play_date.trim()) items.push('Date played: ' + play_date.trim());
+		if (play_minutes.trim()) items.push('Minutes played: ' + play_minutes.trim());
+		if (play_label.trim()) items.push('Session label: ' + play_label.trim());
+		return items;
+	};
 
 	return (
 		<section class="outpost-card" aria-labelledby="outpost-listen-mode-title">
@@ -1216,6 +1378,7 @@ export function ListenMode({
 								checked={variant === id}
 								onChange={(): void => {
 									setVariant(id);
+									setReviewing(false);
 									// A success/error banner belongs to the submission
 									// that produced it. Left in place across a variant
 									// switch it reads as "this variant posted" — the
@@ -1268,6 +1431,41 @@ export function ListenMode({
 						</button>
 					</div>
 				)}
+
+				{library_available && (
+					<div class="outpost-play-library">
+						<MediaLookup
+							idPrefix="outpost-listen-library"
+							kind={variant}
+							label="Search my library"
+							source="local"
+							initialQuery={watch_title}
+							accessToken={token.accessToken}
+							onSelect={(result): void => {
+								void handle_library_select(result);
+							}}
+							disabled={submitting || resolving_game}
+							{...(mediaLookupEnv ? { env: mediaLookupEnv } : {})}
+						/>
+					</div>
+				)}
+				{play_flow && (resolving_game || (pick_active && game_pick?.catalogPostId)) ? (
+					<p class="outpost-status" role="status" aria-live="polite">
+						{resolving_game
+							? 'Finding the game’s ID…'
+							: 'Linked to your library copy. The post will show you own this game.'}{' '}
+						{!resolving_game && (
+							<button
+								type="button"
+								class="outpost-button outpost-button--secondary"
+								onClick={(): void => setGamePick(null)}
+								disabled={submitting}
+							>
+								Unlink library copy
+							</button>
+						)}
+					</p>
+				) : null}
 
 				{config.lookup && (
 					<MediaLookup
@@ -1408,6 +1606,20 @@ export function ListenMode({
 							disabled={submitting}
 						/>
 					</>
+				)}
+
+				{play_flow && (
+					<PlaySessionFields
+						date={play_date}
+						minutes={play_minutes}
+						label={play_label}
+						players={players}
+						disabled={submitting}
+						onDate={setPlayDate}
+						onMinutes={setPlayMinutes}
+						onLabel={setPlayLabel}
+						onPlayers={setPlayers}
+					/>
 				)}
 
 				{config.hasComicDetails && (
@@ -1707,22 +1919,25 @@ export function ListenMode({
 					aria-live="polite"
 				>
 					{status.kind === 'posted' ? (
-						status.location ? (
-							<>
-								Posted to{' '}
-								<ExternalLink href={status.location}>View published post</ExternalLink>
-								{a11y_active && (
-									<>
-										{' · '}
-										<ExternalLink href={`${status.location}?edac_view=1`}>
-											View accessibility report
-										</ExternalLink>
-									</>
-								)}
-							</>
-						) : (
-							'Posted, but the server did not return a link. Check your site to confirm it published.'
-						)
+						<>
+							{status.location ? (
+								<>
+									Posted to{' '}
+									<ExternalLink href={status.location}>View published post</ExternalLink>
+									{a11y_active && (
+										<>
+											{' · '}
+											<ExternalLink href={`${status.location}?edac_view=1`}>
+												View accessibility report
+											</ExternalLink>
+										</>
+									)}
+								</>
+							) : (
+								'Posted, but the server did not return a link. Check your site to confirm it published.'
+							)}
+							{status.sessionWarning ? ' ' + status.sessionWarning : ''}
+						</>
 					) : status.kind === 'queued' ? (
 						"Saved for later. Outpost will post this when you're back online."
 					) : (
@@ -1730,13 +1945,23 @@ export function ListenMode({
 					)}
 				</p>
 
-				<PublishButton
-					idPrefix="outpost-listen"
-					label={submit_label}
-					disabled={submitting || !can_submit}
-					missing={missing}
-					busy={submitting}
-				/>
+				{play_flow && reviewing ? (
+					<PlayReview
+						publicItems={play_review_items()}
+						players={players}
+						confirmLabel={submitting ? submit_label : config.submitLabel}
+						busy={submitting || !can_submit}
+						onEdit={(): void => setReviewing(false)}
+					/>
+				) : (
+					<PublishButton
+						idPrefix="outpost-listen"
+						label={submit_label}
+						disabled={submitting || !can_submit || resolving_game}
+						missing={missing}
+						busy={submitting}
+					/>
+				)}
 			</form>
 		</section>
 	);

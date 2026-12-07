@@ -54,6 +54,12 @@ export interface PostOrQueueInput {
 	micropubEndpoint?: string | null;
 	mediaEndpoint?: string | null;
 	onStage?: (stage: SubmitStage) => void;
+	/**
+	 * False keeps the post out of the offline queue: a network failure
+	 * throws instead. The play composer sets it when the play has session
+	 * details, which a queued Micropub post would silently drop.
+	 */
+	queueable?: boolean;
 }
 
 export type PostOrQueueResult =
@@ -61,6 +67,7 @@ export type PostOrQueueResult =
 			kind: 'posted';
 			location?: string;
 			draftEditUrl?: string;
+			postId?: number;
 			micropubEndpoint: string;
 			mediaEndpoint: string | null;
 	  }
@@ -124,11 +131,12 @@ export async function post_or_queue(
 			kind: 'posted',
 			...(result.location ? { location: result.location } : {}),
 			...(result.draftEditUrl ? { draftEditUrl: result.draftEditUrl } : {}),
+			...(result.postId ? { postId: result.postId } : {}),
 			micropubEndpoint: micropub,
 			mediaEndpoint: media,
 		};
 	} catch (err) {
-		if (!is_network_error(err)) throw err;
+		if (!is_network_error(err) || input.queueable === false) throw err;
 		const endpoint = micropub ?? known.micropub;
 		try {
 			const queued_media: QueuedMedia[] = [];

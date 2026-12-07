@@ -16,10 +16,10 @@ declare(strict_types=1);
 if ( ! class_exists( 'WP_REST_Post_Meta_Fields' ) ) {
 	class WP_REST_Post_Meta_Fields {
 
-		/** @var list<array{post_type: string, post_id: int, meta: array<string, mixed>}> */
+		// Each call: post type, post ID and the values by registered name.
 		public static array $writes = array();
 
-		/** @var mixed What update_value() returns; null on success, as core does. */
+		// What update_value() returns; null on success, as core does.
 		public static $result = null;
 
 		private string $post_type;

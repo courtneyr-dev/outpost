@@ -23,7 +23,7 @@ namespace PKIW {
 		public const META_KEY       = '_pkiw_game_ref';
 		public const CATALOG_PLUGIN = 'games-collector';
 
-		/** @var array<string, array{provider: string, type: string, id: string}> URL => ID triple. */
+		// Game URL => the ID triple Post Kinds would return.
 		private const IDS = array(
 			'https://boardgamegeek.com/boardgame/9000001' => array(
 				'provider' => 'bgg',
@@ -37,7 +37,7 @@ namespace PKIW {
 			),
 		);
 
-		/** @var list<mixed> Every input normalize_id() received. */
+		// Every input normalize_id() received.
 		public static array $normalized = array();
 
 		public static function normalize_id( mixed $input ): ?array {
@@ -63,7 +63,7 @@ namespace PKIW\Integrations {
 		/** Published, password-free records (FX-C1 to FX-C3). FX-C4 to FX-C6 aren't readable. */
 		private const READABLE = array( 9000101, 9000102, 9000103 );
 
-		/** @var list<int> Every post ID readable_record() received. */
+		// Every post ID readable_record() received.
 		public static array $asked = array();
 
 		public static function readable_record( int $post_id ): ?\WP_Post {

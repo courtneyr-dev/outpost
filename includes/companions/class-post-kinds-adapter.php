@@ -147,6 +147,21 @@ final class Outpost_Post_Kinds_Adapter extends Outpost_Companion_Base {
 	}
 
 	/**
+	 * Whether the installed Post Kinds stores a play's game reference and
+	 * session fields.
+	 *
+	 * `\PKIW\Game_Ref` builds the `_pkiw_game_ref` meta and normalizes game
+	 * IDs; `\PKIW\Play_Session` owns the private `_pkiw_play_players` meta.
+	 * Both ship in post-kinds-for-indieweb from `f7ac7f78`. Without them the
+	 * composer logs a play through Micropub alone.
+	 *
+	 * @return bool
+	 */
+	public static function supports_play_session(): bool {
+		return class_exists( '\PKIW\Game_Ref' ) && class_exists( '\PKIW\Play_Session' );
+	}
+
+	/**
 	 * Mood vocabulary resolved by Post Kinds, for server-rendered surfaces.
 	 *
 	 * Post Kinds owns the mood labels and the site's spelling setting;

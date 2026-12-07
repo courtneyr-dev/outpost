@@ -104,6 +104,7 @@ final class Outpost_Micropub_Bridges {
 		add_action( 'after_micropub', array( self::class, 'apply_bridges' ), 20, 2 );
 		self::register_syndicate_chips();
 		add_filter( 'rest_request_after_callbacks', array( self::class, 'add_draft_edit_header' ), 20, 3 );
+		add_filter( 'rest_request_after_callbacks', array( self::class, 'add_post_id_header' ), 20, 3 );
 	}
 
 	/**
@@ -144,6 +145,40 @@ final class Outpost_Micropub_Bridges {
 				$response->header( 'X-Outpost-Draft-Edit', $url );
 				$response->header( 'Cache-Control', 'private, no-store' );
 			}
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Name the post a Micropub create made, for its author.
+	 *
+	 * The play composer sends the game reference, session fields and players
+	 * to `outpost/v1/play-session` after Micropub creates the play, and that
+	 * route needs the post ID. The Location header carries a permalink, which
+	 * a draft or a custom permalink structure doesn't map back to an ID, so
+	 * this adds `X-Outpost-Post-Id` to a 201 create when the current user can
+	 * edit the new post.
+	 *
+	 * @param mixed                $response REST callback result.
+	 * @param array<string, mixed> $handler  REST route handler.
+	 * @param WP_REST_Request      $request  Current request.
+	 * @return mixed REST callback result.
+	 */
+	public static function add_post_id_header( $response, array $handler, WP_REST_Request $request ) {
+		if ( ! defined( 'MICROPUB_NAMESPACE' ) ||
+			'/' . MICROPUB_NAMESPACE . '/endpoint' !== $request->get_route() ||
+			'POST' !== $request->get_method() ||
+			! $response instanceof WP_REST_Response ||
+			201 !== $response->get_status() ) {
+			return $response;
+		}
+
+		$data    = $response->get_data();
+		$post_id = is_array( $data ) && isset( $data['ID'] ) && is_int( $data['ID'] ) && $data['ID'] > 0 ? $data['ID'] : 0;
+		if ( $post_id > 0 && current_user_can( 'edit_post', $post_id ) ) {
+			$response->header( 'X-Outpost-Post-Id', (string) $post_id );
+			$response->header( 'Cache-Control', 'private, no-store' );
 		}
 
 		return $response;

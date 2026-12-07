@@ -295,6 +295,12 @@ export interface PostHEntryParams {
 export interface PostNoteResult {
 	draftEditUrl?: string;
 	/**
+	 * ID of the created post, from Outpost's `X-Outpost-Post-Id` header.
+	 * Present only when the server is Outpost's own site and the user can
+	 * edit the post; the play composer sends session details to it.
+	 */
+	postId?: number;
+	/**
 	 * URL of the created post, parsed from the Micropub server's `Location`
 	 * response header. Per the Micropub spec the server MUST return Location
 	 * on success — but some plugin configurations omit it on edge cases
@@ -446,12 +452,16 @@ export async function post_h_entry(
 	// Outpost's server adds this header whenever Micropub created a draft,
 	// including an ordinary submit from a user who can't publish.
 	const edit_url = response.headers.get('X-Outpost-Draft-Edit');
-	const draft: PostNoteResult =
-		edit_url &&
+	const post_id_header = response.headers.get('X-Outpost-Post-Id') ?? '';
+	const post_id = /^[1-9][0-9]{0,18}$/.test(post_id_header) ? Number(post_id_header) : 0;
+	const draft: PostNoteResult = {
+		...(edit_url &&
 		is_safe_http_url(edit_url) &&
 		new URL(edit_url).origin === new URL(params.micropubEndpoint).origin
 			? { draftEditUrl: edit_url }
-			: {};
+			: {}),
+		...(Number.isSafeInteger(post_id) && post_id > 0 ? { postId: post_id } : {}),
+	};
 	if (is_draft) return draft;
 
 	const location = response.headers.get('location') ?? response.headers.get('Location');
