@@ -97,12 +97,25 @@ What visitors and feeds see of a game is decided by Post Kinds. Read [Post Kinds
 
 Every route needs a sign-in token with a composer scope (or a cookie session with the REST nonce) and `edit_posts`.
 
-| Route | Body | Answers |
-| --- | --- | --- |
-| `POST /wp-json/outpost/v1/play-session` | `id` (the post) and `session`: JSON with `game` (`url`, `title`, `year`, `cover_url`, `picked`, `catalog_post_id`), `date`, `minutes`, `label`, `players` | `saved`, `match`, `catalog`. Errors: 400 `invalid_session`, `invalid_catalog`, `outpost_catalog_mismatch`; 403 `outpost_play_unavailable`; 501 `outpost_play_session_unsupported`. |
-| `POST /wp-json/outpost/v1/collection/status` | none | `available`, `code`, `message`: the writer's first closed gate, or 501 `post_kinds_inactive`. |
-| `POST /wp-json/outpost/v1/collection` | `client_uuid`, `title`, `game_ref`, optional `facts`, `new_copy` | 201 `created`, 200 `existing` or 200 `match`. Errors: 400 `invalid_client_uuid`, `invalid_game_ref`, `invalid_facts`; 502 `collection_facts_unavailable`; 501 `post_kinds_inactive`; the writer's 409 and 403 codes unchanged. |
-| `POST /wp-json/outpost/v1/lookup` | For `play` and `game`: `q`, plus `source`, `type`, `id` | Forwards to Post Kinds' `/lookup/game`. `source`, `type` and `id` pass only while that route offers `local`. Outpost sends `q`, empty for an ID lookup. |
+### POST /wp-json/outpost/v1/play-session
+
+- Body: `id` (the post) and `session`: JSON with `game` (`url`, `title`, `year`, `cover_url`, `picked`, `catalog_post_id`), `date`, `minutes`, `label`, `players`.
+- Answers: `saved`, `match`, `catalog`. Errors: 400 `invalid_session`, `invalid_catalog`, `outpost_catalog_mismatch`; 403 `outpost_play_unavailable`; 501 `outpost_play_session_unsupported`.
+
+### POST /wp-json/outpost/v1/collection/status
+
+- Body: none.
+- Answers: `available`, `code`, `message`: the writer's first closed gate, or 501 `post_kinds_inactive`.
+
+### POST /wp-json/outpost/v1/collection
+
+- Body: `client_uuid`, `title`, `game_ref`, optional `facts`, `new_copy`.
+- Answers: 201 `created`, 200 `existing` or 200 `match`. Errors: 400 `invalid_client_uuid`, `invalid_game_ref`, `invalid_facts`; 502 `collection_facts_unavailable`; 501 `post_kinds_inactive`; the writer's 409 and 403 codes unchanged.
+
+### POST /wp-json/outpost/v1/lookup
+
+- Body: for `play` and `game`: `q`, plus `source`, `type`, `id`.
+- Answers: forwards to Post Kinds' `/lookup/game`. `source`, `type` and `id` pass only while that route offers `local`. Outpost sends `q`, empty for an ID lookup.
 
 `play-session` keeps `catalog` only when Post Kinds returns the record as readable and that record holds one of the game's IDs; anything else answers `outpost_catalog_mismatch` and writes nothing. It writes `_pkiw_game_ref` and the session keys through core's REST meta handling.
 
