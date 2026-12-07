@@ -1,0 +1,330 @@
+<?php
+/**
+ * Add a game to the Games Collector catalog, through Post Kinds.
+ *
+ * Outpost never writes a catalog record. Post Kinds for IndieWeb owns the
+ * only `gc_game` writer (`PKIW\Integrations\Games_Collector_Writer`, added
+ * in Post Kinds 1.11.0 under the Games Collector contract's decision 10).
+ * This endpoint is the server side of the PWA's add-to-collection flow: it
+ * checks the caller, then hands the request to that writer unchanged and
+ * reports its answer. It maps no game metadata itself; the writer sanitizes
+ * the `game_ref` with Post Kinds' own `Game_Ref`.
+ *
+ * Contract:
+ *   POST /wp-json/outpost/v1/collection/status
+ *   → 200 { available: true }
+ *   → 200 { available: false, code, message }   a closed gate, explained
+ *
+ *   POST /wp-json/outpost/v1/collection
+ *        { client_uuid, title, game_ref (JSON), facts[min_players|max_players|age|min_time|max_time]?, new_copy? }
+ *   → 201 { status: "created",  postId }
+ *   → 200 { status: "existing", postId }   the key's first record (a retry)
+ *   → 200 { status: "match",    postId }   same BGG ID already in the catalog; nothing written
+ *   → 400 invalid_client_uuid / invalid_game_ref / invalid_facts
+ *   → 501 post_kinds_inactive              Post Kinds, or its writer, is missing
+ *   → 409 / 403 the writer's own error codes (gates, pkiw_catalog_busy)
+ *
+ * The client UUID is the idempotency key's source half (contract §1 rule 4).
+ * The PWA makes it once, when the person confirms, and keeps it with a
+ * queued request, so a double confirm or an offline replay sends the same
+ * key and the writer returns its first record.
+ *
+ * Before any call to `create_draft()`, the endpoint checks the writer's
+ * gates through `gate()`. A closed gate answers with the writer's reason and
+ * nothing is sent to the writer's write path.
+ *
+ * @package Outpost
+ */
+
+declare(strict_types=1);
+
+// phpcs:disable WordPress.Files.FileName.InvalidClassFileName
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+final class Outpost_Collection_Endpoint {
+
+	use Outpost_Bearer_Auth;
+
+	private const ROUTE_NAMESPACE = 'outpost/v1';
+	private const ROUTE_PATH      = '/collection';
+	private const STATUS_PATH     = '/collection/status';
+
+	/** Post Kinds' catalog writer: the only `gc_game` write path. */
+	private const WRITER = 'PKIW\\Integrations\\Games_Collector_Writer';
+
+	/** Facts the writer accepts, by its own names. */
+	private const FACTS = array( 'min_players', 'max_players', 'age', 'min_time', 'max_time' );
+
+	/** Cap on the JSON `game_ref` field, in bytes. */
+	private const GAME_REF_MAX_BYTES = 8192;
+
+	/** Writer answers the endpoint passes on, with their HTTP status. */
+	private const STATUSES = array(
+		'created'  => 201,
+		'existing' => 200,
+		'match'    => 200,
+	);
+
+	/**
+	 * Hook the route registration onto rest_api_init.
+	 *
+	 * @return void
+	 */
+	public static function register(): void {
+		add_action( 'rest_api_init', array( self::class, 'register_routes' ) );
+	}
+
+	/**
+	 * Register both routes, kept out of the public route index.
+	 *
+	 * @return void
+	 */
+	public static function register_routes(): void {
+		register_rest_route(
+			self::ROUTE_NAMESPACE,
+			self::STATUS_PATH,
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'handle_status' ),
+				'permission_callback' => array( self::class, 'check_permission' ),
+				'show_in_index'       => false,
+			)
+		);
+		register_rest_route(
+			self::ROUTE_NAMESPACE,
+			self::ROUTE_PATH,
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'handle_request' ),
+				'permission_callback' => array( self::class, 'check_permission' ),
+				'show_in_index'       => false,
+				'args'                => array(
+					'client_uuid' => array(
+						'required' => true,
+						'type'     => 'string',
+					),
+					'title'       => array(
+						'required' => true,
+						'type'     => 'string',
+					),
+					'game_ref'    => array(
+						'required' => true,
+						'type'     => 'string',
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Permission callback for both routes.
+	 *
+	 * The credential comes first: a cookie session needs a valid REST nonce
+	 * and a token needs the `create` or `update` scope (Outpost_Bearer_Auth).
+	 * Then the `edit_posts` capability. The writer checks the `gc_game`
+	 * type's own `create_posts` capability as one of its gates.
+	 *
+	 * @param WP_REST_Request $request Current REST request.
+	 * @return bool|WP_Error
+	 */
+	public static function check_permission( WP_REST_Request $request ) {
+		$message = __( 'Adding a game to the collection requires an authenticated user.', 'outpost-mobile-publishing' );
+		if ( ! self::bearer_has_scope( $request, self::COMPOSER_SCOPES ) ) {
+			return new WP_Error(
+				'rest_forbidden',
+				$message,
+				array( 'status' => current_user_can( 'edit_posts' ) ? 403 : 401 )
+			);
+		}
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return new WP_Error(
+				'rest_forbidden',
+				$message,
+				array( 'status' => 401 )
+			);
+		}
+		return true;
+	}
+
+	/**
+	 * Report whether a write could run now, and why not when it can't.
+	 *
+	 * Calls only the writer's `gate()`. Writes nothing.
+	 *
+	 * @param WP_REST_Request $request Current REST request.
+	 * @return WP_REST_Response
+	 */
+	public static function handle_status( WP_REST_Request $request ): WP_REST_Response { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- REST callback signature.
+		$closed = self::closed_gate();
+		if ( null === $closed ) {
+			return new WP_REST_Response( array( 'available' => true ), 200 );
+		}
+		return new WP_REST_Response(
+			array(
+				'available' => false,
+				'code'      => $closed->get_error_code(),
+				'message'   => $closed->get_error_message(),
+			),
+			200
+		);
+	}
+
+	/**
+	 * Validate the request, check the writer's gates, then call the writer.
+	 *
+	 * @param WP_REST_Request $request Current REST request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_request( WP_REST_Request $request ) {
+		$uuid = strtolower( trim( (string) $request->get_param( 'client_uuid' ) ) );
+		if ( 1 !== preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $uuid ) ) {
+			return new WP_Error(
+				'invalid_client_uuid',
+				__( 'The request needs the client UUID made when you confirmed.', 'outpost-mobile-publishing' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$game_ref = self::game_ref( $request->get_param( 'game_ref' ) );
+		if ( null === $game_ref ) {
+			return new WP_Error(
+				'invalid_game_ref',
+				__( 'The game reference is missing or isn\'t valid JSON.', 'outpost-mobile-publishing' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$facts = self::facts( $request->get_param( 'facts' ) );
+		if ( null === $facts ) {
+			return new WP_Error(
+				'invalid_facts',
+				__( 'Player counts, age and play time must be whole numbers.', 'outpost-mobile-publishing' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$closed = self::closed_gate();
+		if ( null !== $closed ) {
+			return $closed;
+		}
+
+		$new_copy = in_array( $request->get_param( 'new_copy' ), array( true, 'true', '1', 1 ), true );
+
+		$writer = self::WRITER;
+		$result = $writer::create_draft(
+			array(
+				'source'   => $uuid,
+				'game_ref' => $game_ref,
+				'title'    => sanitize_text_field( (string) $request->get_param( 'title' ) ),
+				'facts'    => $facts,
+				'new_copy' => $new_copy,
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$status  = is_array( $result ) ? ( $result['status'] ?? null ) : null;
+		$post_id = is_array( $result ) ? ( $result['post_id'] ?? null ) : null;
+		if ( ! is_string( $status ) || ! isset( self::STATUSES[ $status ] ) || ! is_int( $post_id ) || $post_id < 1 ) {
+			return new WP_Error(
+				'catalog_writer_error',
+				__( 'Post Kinds answered in a form Outpost doesn\'t recognize. Nothing was confirmed.', 'outpost-mobile-publishing' ),
+				array( 'status' => 502 )
+			);
+		}
+
+		return new WP_REST_Response(
+			array(
+				'status' => $status,
+				'postId' => $post_id,
+			),
+			self::STATUSES[ $status ]
+		);
+	}
+
+	/**
+	 * The writer's first closed gate, or Outpost's own reason when Post
+	 * Kinds or its writer is missing. Null when every gate is open.
+	 *
+	 * @return WP_Error|null
+	 */
+	private static function closed_gate(): ?WP_Error {
+		if ( ! class_exists( self::WRITER ) || ! is_callable( array( self::WRITER, 'gate' ) ) || ! is_callable( array( self::WRITER, 'create_draft' ) ) ) {
+			return new WP_Error(
+				'post_kinds_inactive',
+				__( 'Adding games to the collection needs Post Kinds for IndieWeb 1.11 or later, active on this site.', 'outpost-mobile-publishing' ),
+				array( 'status' => 501 )
+			);
+		}
+
+		$writer = self::WRITER;
+		$closed = $writer::gate();
+		if ( $closed instanceof WP_Error ) {
+			return $closed;
+		}
+		if ( null !== $closed ) {
+			return new WP_Error(
+				'catalog_writer_error',
+				__( 'Post Kinds answered in a form Outpost doesn\'t recognize. Nothing was confirmed.', 'outpost-mobile-publishing' ),
+				array( 'status' => 502 )
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * Decode the JSON `game_ref` field into an array, unchanged. The writer
+	 * sanitizes it with Post Kinds' `Game_Ref`.
+	 *
+	 * @param mixed $raw Raw field.
+	 * @return array<string, mixed>|null Null when missing, too large or not a JSON object.
+	 */
+	private static function game_ref( $raw ): ?array {
+		if ( is_array( $raw ) ) {
+			return $raw;
+		}
+		if ( ! is_string( $raw ) || '' === $raw || strlen( $raw ) > self::GAME_REF_MAX_BYTES ) {
+			return null;
+		}
+		$decoded = json_decode( $raw, true );
+		return is_array( $decoded ) && ! array_is_list( $decoded ) ? $decoded : null;
+	}
+
+	/**
+	 * Keep the facts the writer accepts, as whole numbers. Empty values are
+	 * left out; other keys are dropped.
+	 *
+	 * @param mixed $raw Raw `facts` field: an array of the writer's fact names.
+	 * @return array<string, int>|null Null when a known fact isn't a whole number.
+	 */
+	private static function facts( $raw ): ?array {
+		if ( null === $raw || '' === $raw ) {
+			return array();
+		}
+		if ( ! is_array( $raw ) ) {
+			return null;
+		}
+		$facts = array();
+		foreach ( self::FACTS as $name ) {
+			$value = $raw[ $name ] ?? '';
+			if ( '' === $value ) {
+				continue;
+			}
+			if ( is_int( $value ) ) {
+				$value = (string) $value;
+			}
+			if ( ! is_string( $value ) || 1 !== preg_match( '/^[0-9]{1,4}$/', $value ) ) {
+				return null;
+			}
+			if ( (int) $value > 0 ) {
+				$facts[ $name ] = (int) $value;
+			}
+		}
+		return $facts;
+	}
+}

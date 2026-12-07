@@ -19,9 +19,11 @@ parameters:
     bootstrapFiles:
         - phpstan-bootstrap.php
     # Daymark 0.23.0's public receipt classes, read only when Daymark is
-    # loaded (Outpost_Receipt_Renderer_Choice).
+    # loaded (Outpost_Receipt_Renderer_Choice), and the Post Kinds catalog
+    # writer, called only when it exists (Outpost_Collection_Endpoint).
     scanFiles:
         - tests/phpstan/daymark-stubs.php
+        - tests/phpstan/pkiw-writer-stubs.php
     # PHPStan reasons that PHP_VERSION must satisfy `>= 8.2` because composer.json
     # platform sets 8.2 — but the runtime check in outpost_meets_requirements()
     # is genuinely useful (covers users on older PHP). PHPDoc-derived certainty
