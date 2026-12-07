@@ -5,8 +5,10 @@
  * OUT-COLLECT-MOUNT acceptance 2: the facts Post Kinds can read come from
  * Post Kinds, not from Outpost's lookup proxy (which keeps only title,
  * cover, creator, year, ID and URL), and override any the caller sends.
- * A fact Post Kinds doesn't read (age, a time range) passes through from
- * the caller; the composer sends none. The endpoint reads the reference's
+ * Once Post Kinds answers for a BGG ID, the caller's age and play time are
+ * dropped, so a value Post Kinds answered 0 for stays empty (outpost #394
+ * R1 P3-2). A game without a BGG ID keeps the caller's facts; the composer
+ * sends none. The endpoint reads the reference's
  * BoardGameGeek board game or expansion ID, the types the writer accepts,
  * through Post Kinds' `Game_Ref::normalize_id()` and asks Post Kinds' own
  * `/lookup/game` route for it through `rest_do_request()`.
@@ -162,7 +164,7 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 		);
 	}
 
-	public function test_post_kinds_values_win_over_client_facts_and_other_client_facts_stay(): void {
+	public function test_post_kinds_values_win_over_client_facts_and_the_clients_age_is_dropped(): void {
 		$this->pkiw_answers( new WP_REST_Response( self::fx_w2_row(), 200 ) );
 
 		Outpost_Collection_Endpoint::handle_request(
@@ -180,12 +182,98 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 		$this->assertSame(
 			array(
 				'min_players' => 1,
-				'age'         => 12,
 				'max_players' => 5,
 				'min_time'    => 90,
 			),
 			Games_Collector_Writer::$calls[0]['facts']
 		);
+	}
+
+	/**
+	 * Post Kinds answered 0 for a value, and the caller sent one. The
+	 * caller's age and play time never reach the writer once Post Kinds has
+	 * answered, so BGG 45/0 can't become `45-30`.
+	 *
+	 * @return array<string, array{0: array<string, int>, 1: array<string, string>, 2: array<string, int>}>
+	 */
+	public function client_age_and_time_rows(): array {
+		return array(
+			'BGG 45/0, client maximum 30'              => array(
+				array(
+					'min_age'       => 10,
+					'min_play_time' => 45,
+					'max_play_time' => 0,
+					'play_time'     => 0,
+				),
+				array( 'max_time' => '30' ),
+				array(
+					'age'      => 10,
+					'min_time' => 45,
+				),
+			),
+			'BGG 0/0, playing time 60, client max 120' => array(
+				array(
+					'min_age'       => 10,
+					'min_play_time' => 0,
+					'max_play_time' => 0,
+					'play_time'     => 60,
+				),
+				array( 'max_time' => '120' ),
+				array(
+					'age'      => 10,
+					'min_time' => 60,
+				),
+			),
+			'BGG age 0, client age 12'                 => array(
+				array(
+					'min_age'       => 0,
+					'min_play_time' => 45,
+					'max_play_time' => 60,
+					'play_time'     => 60,
+				),
+				array( 'age' => '12' ),
+				array(
+					'min_time' => 45,
+					'max_time' => 60,
+				),
+			),
+			'everything 0, client age and time'        => array(
+				array(
+					'min_age'       => 0,
+					'min_play_time' => 0,
+					'max_play_time' => 0,
+					'play_time'     => 0,
+				),
+				array(
+					'age'      => '12',
+					'min_time' => '30',
+					'max_time' => '60',
+				),
+				array(),
+			),
+		);
+	}
+
+	/**
+	 * @dataProvider client_age_and_time_rows
+	 * @param array<string, int>    $values   Age and time fields in Post Kinds' answer.
+	 * @param array<string, string> $client   Facts the caller sends.
+	 * @param array<string, int>    $expected Facts the writer gets.
+	 */
+	public function test_a_bgg_lookup_drops_the_clients_age_and_time( array $values, array $client, array $expected ): void {
+		$row = array_merge(
+			self::fx_w2_row(),
+			array(
+				'min_players' => 0,
+				'max_players' => 0,
+			),
+			$values
+		);
+		$this->pkiw_answers( new WP_REST_Response( $row, 200 ) );
+
+		Outpost_Collection_Endpoint::handle_request( self::request( self::W2_URL, array( 'facts' => $client ) ) );
+
+		$this->assertSame( $expected, Games_Collector_Writer::$calls[0]['facts'] );
 	}
 
 	/**
@@ -275,11 +363,11 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 					'min_age'       => 10,
 					'min_play_time' => 0,
 					'max_play_time' => 60,
-					'play_time'     => 60,
+					'play_time'     => 50,
 				),
 				array(
 					'age'      => 10,
-					'min_time' => 60,
+					'min_time' => 50,
 				),
 			),
 			'minimum 45, maximum 0'    => array(
@@ -401,6 +489,33 @@ final class CollectionEndpointFactsTest extends \WP_Mock\Tools\TestCase {
 
 		$this->assertInstanceOf( WP_REST_Response::class, $result );
 		$this->assertSame( array(), Games_Collector_Writer::$calls[0]['facts'] );
+	}
+
+	public function test_a_game_without_a_bgg_id_keeps_the_clients_age_and_time(): void {
+		WP_Mock::userFunction( 'rest_do_request' )->never();
+
+		Outpost_Collection_Endpoint::handle_request(
+			self::request(
+				self::W5_URL,
+				array(
+					'title' => 'Lantern Wardens Core Rulebook',
+					'facts' => array(
+						'age'      => '12',
+						'min_time' => '30',
+						'max_time' => '60',
+					),
+				)
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'age'      => 12,
+				'min_time' => 30,
+				'max_time' => 60,
+			),
+			Games_Collector_Writer::$calls[0]['facts']
+		);
 	}
 
 	public function test_a_bgg_version_url_is_not_looked_up_because_the_writer_reads_no_id_from_it(): void {
