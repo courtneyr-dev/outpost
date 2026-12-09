@@ -226,13 +226,46 @@ final class FetchRecentClockTimeRestTest extends TestCase {
 		$GLOBALS['wp_rest_auth_cookie'] = true;
 		unset( $_SERVER['HTTP_AUTHORIZATION'] );
 		$_SERVER['HTTP_X_WP_NONCE'] = wp_create_nonce( 'wp_rest' );
+		$before                     = time();
 		$response                   = rest_do_request( new WP_REST_Request( 'GET', '/outpost/v1/fetch-recent/' . $provider ) );
+		$after                      = time();
 		$data                       = rest_get_server()->response_to_data( $response, false );
 		$this->assertSame( 200, $response->get_status(), $provider );
+
+		// The response envelope carries the server's current UTC timestamp
+		// (`gmdate('c')`), which will match one of the sentinel `H:i` strings
+		// whenever CI runs during that UTC minute. Assert it reflects request
+		// time (never a historical event), then exclude only that top-level
+		// envelope key before scanning the rest of the payload (including
+		// every item's `fetched_at`) for sentinel clock forms.
+		if ( array_key_exists( 'fetched_at', $data ) ) {
+			$this->assertIsString( $data['fetched_at'], 'Top-level envelope fetched_at is an ISO timestamp.' );
+			$envelope_ts = strtotime( $data['fetched_at'] );
+			$this->assertNotFalse( $envelope_ts, 'Top-level envelope fetched_at parses as a timestamp.' );
+			$this->assertGreaterThanOrEqual( $before - 2, $envelope_ts, 'Top-level envelope fetched_at reflects request time, not a historical event.' );
+			$this->assertLessThanOrEqual( $after + 2, $envelope_ts, 'Top-level envelope fetched_at reflects request time, not a historical event.' );
+		}
+
+		$scannable = self::without_envelope_fetched_at( $data );
+
 		return array(
-			'json'  => (string) wp_json_encode( $data ) . "\n" . (string) wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
+			'json'  => (string) wp_json_encode( $scannable ) . "\n" . (string) wp_json_encode( $scannable, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
 			'items' => $data['items'],
 		);
+	}
+
+	/**
+	 * Remove only the top-level response envelope's `fetched_at` timestamp.
+	 *
+	 * Item-level `fetched_at` fields inside `items` stay intact so the sentinel
+	 * scan still catches any health-event clock time leaked into an item.
+	 *
+	 * @param array<string,mixed> $data Decoded REST response payload.
+	 * @return array<string,mixed>
+	 */
+	private static function without_envelope_fetched_at( array $data ): array {
+		unset( $data['fetched_at'] );
+		return $data;
 	}
 
 	/**
@@ -421,5 +454,50 @@ final class FetchRecentClockTimeRestTest extends TestCase {
 		$this->assertSame( '2026-11-05', $response['items'][0]['fetched_at'], 'Positive control: the date stays.' );
 		$this->assertSame( gmdate( 'Y-m-d' ), $response['items'][1]['fetched_at'], 'An unreadable value becomes today.' );
 		$this->assertSame( gmdate( 'Y-m-d' ), $response['items'][2]['fetched_at'], 'A missing value becomes today.' );
+	}
+
+	/**
+	 * @test
+	 */
+	public function envelope_fetched_at_matching_a_sentinel_minute_does_not_false_positive(): void {
+		$sentinel = self::OURA_WORKOUTS[1]['start_datetime'];
+
+		$clean_envelope = self::without_envelope_fetched_at(
+			array(
+				'provider_id' => 'oura',
+				'fetched_at'  => '2026-12-09T17:29:58+00:00',
+				'items'       => array(
+					array(
+						'id'         => 'oura-workout-f44-wk-late',
+						'title'      => 'Running',
+						'fetched_at' => '2026-11-09',
+					),
+				),
+			)
+		);
+		$this->assertSame(
+			array(),
+			self::hits( array( $sentinel ), (string) wp_json_encode( $clean_envelope ) ),
+			'Top-level response envelope fetched_at does not trigger a sentinel collision.'
+		);
+
+		$leaked_item = self::without_envelope_fetched_at(
+			array(
+				'provider_id' => 'oura',
+				'fetched_at'  => '2026-12-09T17:29:58+00:00',
+				'items'       => array(
+					array(
+						'id'         => 'oura-workout-f44-wk-late',
+						'title'      => 'Running',
+						'fetched_at' => $sentinel,
+					),
+				),
+			)
+		);
+		$this->assertNotSame(
+			array(),
+			self::hits( array( $sentinel ), (string) wp_json_encode( $leaked_item ) ),
+			'Item-level fetched_at carrying a sentinel clock time is still caught.'
+		);
 	}
 }
