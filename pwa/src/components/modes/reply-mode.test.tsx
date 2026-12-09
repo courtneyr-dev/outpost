@@ -68,7 +68,7 @@ function rsvp_radios(): HTMLInputElement[] {
 }
 
 describe('ReplyMode variant picker', () => {
-	it('renders 11 variant radios in order', () => {
+	it('renders 12 variant radios in order', () => {
 		mount();
 		const values = variant_radios().map((r) => r.value);
 		expect(values).toEqual([
@@ -82,6 +82,7 @@ describe('ReplyMode variant picker', () => {
 			'wishlist',
 			'tag',
 			'acquisition',
+			'review',
 			'issue',
 		]);
 	});
