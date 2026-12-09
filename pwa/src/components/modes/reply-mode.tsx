@@ -70,6 +70,7 @@ type Variant =
 	| 'wishlist'
 	| 'tag'
 	| 'acquisition'
+	| 'review'
 	| 'issue';
 
 type VariantProperty =
@@ -81,7 +82,8 @@ type VariantProperty =
 	| 'follow-of'
 	| 'wish-of'
 	| 'tag-of'
-	| 'acquisition-of';
+	| 'acquisition-of'
+	| 'item';
 
 interface VariantConfig {
 	label: string;
@@ -213,6 +215,19 @@ const VARIANTS: Record<Variant, VariantConfig> = {
 		submitLabel: 'Post acquisition',
 		previewIntro: 'Acquired:',
 	},
+	review: {
+		// Post Kinds: `item` (URL of the reviewed item, flattened h-review
+		// p-item) + `pkiw-kind: 'review'`. Matches Outpost_Game_Share_Prefill
+		// and Outpost_Source_Game_Base::mode_options ('review').
+		label: 'Review',
+		property: 'item',
+		kind: 'review',
+		contentRequired: true,
+		targetLabel: 'Item URL',
+		contentLabel: 'Your review',
+		submitLabel: 'Post review',
+		previewIntro: 'Reviewing:',
+	},
 	issue: {
 		// An issue is a reply to a source-code repository, so it reuses
 		// `in-reply-to` (matching Post Kinds' microformats map — there is
@@ -241,6 +256,7 @@ const VARIANT_ORDER: Variant[] = [
 	'wishlist',
 	'tag',
 	'acquisition',
+	'review',
 	'issue',
 ];
 

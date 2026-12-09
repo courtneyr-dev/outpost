@@ -31,6 +31,10 @@ A listen logged from the composer renders as a Post Kinds Listen Card in the the
 
 Editing on the desktop side, Post Formats' selection modal shows the kind mapping Post Kinds registers — **Standard → Article**, **Aside → Note**, **Audio → Listen**. Posts published from Outpost pass through the same mapping, so a note from your phone and a note from the editor end up shaped identically.
 
+## Games and your collection
+
+With Post Kinds and [Games Collector](https://wordpress.org/plugins/games-collector/) 2.0.0 active, the Play composer can search your own catalog and add a game you just got as a catalog draft. Read [Log and collect games](/outpost/games/).
+
 ## What each plugin adds
 
 - **Outpost** — this plugin: the phone-friendly composer, syndication chips, offline queue, and share-sheet capture.
