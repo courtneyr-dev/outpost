@@ -36,6 +36,7 @@ export type ReplyVariant =
 	| 'wishlist'
 	| 'tag'
 	| 'acquisition'
+	| 'review'
 	| 'issue';
 
 /** Doing-tab variants (the "listen" tab id renders ListenMode). */
@@ -95,6 +96,7 @@ const REPLY_VARIANT_VALUES: ReplyVariant[] = [
 	'wishlist',
 	'tag',
 	'acquisition',
+	'review',
 	'issue',
 ];
 
@@ -251,11 +253,14 @@ export function parse_dispatch_params(search: string): ShareTargetData | null {
 		return null;
 	}
 
-	// Reply tab: explicit reply mode + sub-modes (like, repost, bookmark, rsvp, follow).
+	// Reply tab: explicit reply mode + reply-only sub-modes (like, repost, bookmark, rsvp, follow).
+	// `review` also exists on Doing (`listen`), so `?mode=review` keeps routing to Doing while
+	// `?picker=reply&default=review` opens Review in the Reply picker.
 	if (
 		picker === 'reply' ||
 		mode === 'reply' ||
-		(REPLY_VARIANT_VALUES as string[]).includes(mode)
+		((REPLY_VARIANT_VALUES as string[]).includes(mode) &&
+			!(DOING_VARIANT_VALUES as string[]).includes(mode))
 	) {
 		const reply_variant: ReplyVariant | undefined =
 			REPLY_VARIANT_VALUES.includes(default_variant as ReplyVariant)

@@ -20,6 +20,30 @@ describe('parse_dispatch_params', () => {
 		});
 	});
 
+	it('disambiguates review between the Doing tab and the Reply picker', () => {
+		expect(
+			parse_dispatch_params('?mode=review&url=https%3A%2F%2Fexample.test%2Fg')
+		).toMatchObject({
+			tab: 'listen',
+			doingVariant: 'review',
+			url: 'https://example.test/g',
+		});
+		expect(
+			parse_dispatch_params('?picker=reply&default=review&url=https%3A%2F%2Fexample.test%2Fg')
+		).toMatchObject({
+			tab: 'reply',
+			replyVariant: 'review',
+			url: 'https://example.test/g',
+		});
+		expect(
+			parse_dispatch_params('?picker=reply&mode=review&url=https%3A%2F%2Fexample.test%2Fg')
+		).toMatchObject({
+			tab: 'reply',
+			replyVariant: 'review',
+			url: 'https://example.test/g',
+		});
+	});
+
 	it('routes every Doing variant to the listen tab', () => {
 		const doing = [
 			'listen',
