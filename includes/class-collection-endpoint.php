@@ -164,7 +164,7 @@ final class Outpost_Collection_Endpoint {
 	 * Permission callback for both routes.
 	 *
 	 * The credential comes first: a cookie session needs a valid REST nonce
-	 * and a token needs the `create` or `update` scope (Outpost_Bearer_Auth).
+	 * and a token needs the `create` scope (Outpost_Bearer_Auth; SEC-04).
 	 * Then the `edit_posts` capability. The writer checks the `gc_game`
 	 * type's own `create_posts` capability as one of its gates.
 	 *
@@ -173,7 +173,7 @@ final class Outpost_Collection_Endpoint {
 	 */
 	public static function check_permission( WP_REST_Request $request ) {
 		$message = __( 'Adding a game to the collection requires an authenticated user.', 'outpost-mobile-publishing' );
-		if ( ! self::bearer_has_scope( $request, self::COMPOSER_SCOPES ) ) {
+		if ( ! self::bearer_has_scope( $request, array( 'create' ) ) ) {
 			return new WP_Error(
 				'rest_forbidden',
 				$message,

@@ -46,7 +46,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Using Outpost',
-					items: ['settings', 'common-tasks', 'works-together'],
+					items: ['settings', 'common-tasks', 'games', 'works-together'],
 				},
 				{
 					label: 'Reference',

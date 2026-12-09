@@ -343,16 +343,23 @@ test('share (FX-W3): a BoardGameGeek link shared to the installed app opens the 
 	});
 });
 
-test('share, review (#391 R1 handoff): the share picker has no Review choice yet', async ({ page }) => {
-	// Pins the known gap (OUT-SHARE #391 R1 follow-up): the game source offers
-	// review (mode_options), but the share picker doesn't. Red in runs
-	// 47753675816, 47754733971 and 47755899805 when it asked for Review. This
-	// goes red exactly when Review ships; then it becomes a review post test.
+test('share, review (#391 R1 handoff): posts a shared game as a review with game_ref', async ({ page }) => {
 	const manifest = await launch_installed(page);
 	await share_link(page, manifest, FX.W3.title, FX.W3.url);
 	await page.getByRole('region', { name: 'Shared content' }).getByRole('button', { name: 'Use shared content' }).tap();
 
-	// The picker is up: the shared game's default choice shows and is checked.
-	await expect(page.getByRole('radio', { name: 'Wishlist' }), 'The share picker shows its choices.').toBeChecked();
-	await expect(page.getByRole('radio', { name: 'Review' }), 'The share picker offers no Review yet.').toHaveCount(0);
+	await expect(page.getByRole('radio', { name: 'Wishlist' }), 'The share picker shows its default choice.').toBeChecked();
+	await page.getByRole('radio', { name: 'Review' }).tap();
+	await expect(page.getByRole('radio', { name: 'Review' })).toBeChecked();
+	await page.getByLabel('Your review').fill('Clever expansion modules without extra setup time.');
+	await page.getByRole('button', { name: 'Post review' }).tap();
+
+	const post = await published_post(page);
+	expect(post.kinds).toEqual(['review']);
+	expect(post.game_ref).toMatchObject({
+		ids: [{ provider: 'bgg', type: 'boardgameexpansion', id: FX.W3.id }],
+		catalog: null,
+		match: 'id',
+		snapshot: { url: `https://boardgamegeek.com/boardgameexpansion/${FX.W3.id}` },
+	});
 });
