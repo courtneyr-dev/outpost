@@ -497,6 +497,30 @@ final class CollectionEndpointTest extends \WP_Mock\Tools\TestCase {
 		$this->assertSame( array( 'status' => 401 ), $result->get_error_data() );
 	}
 
+	public function test_an_update_only_token_is_refused(): void {
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer valid'; // outpost-lint:fixture-credential
+		WP_Mock::onFilter( 'indieauth_response' )->with( null )->reply( array( 'scope' => 'update' ) );
+		WP_Mock::onFilter( 'indieauth_scopes' )->with( null )->reply( array( 'update' ) );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_posts' )->andReturn( true );
+		WP_Mock::userFunction( 'wp_unslash' )->andReturnUsing( static fn( $v ) => $v );
+		$result = Outpost_Collection_Endpoint::check_permission( self::k1() );
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'rest_forbidden', $result->get_error_code() );
+		$this->assertSame( array( 'status' => 403 ), $result->get_error_data() );
+	}
+
+	public function test_a_create_only_token_passes(): void {
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer valid'; // outpost-lint:fixture-credential
+		WP_Mock::onFilter( 'indieauth_response' )->with( null )->reply( array( 'scope' => 'create' ) );
+		WP_Mock::onFilter( 'indieauth_scopes' )->with( null )->reply( array( 'create' ) );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_posts' )->andReturn( true );
+		WP_Mock::userFunction( 'wp_unslash' )->andReturnUsing( static fn( $v ) => $v );
+		$result = Outpost_Collection_Endpoint::check_permission( self::k1() );
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		$this->assertTrue( $result );
+	}
+
 	public function test_an_editor_with_a_composer_token_passes(): void {
 		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer valid'; // outpost-lint:fixture-credential
 		WP_Mock::onFilter( 'indieauth_response' )->with( null )->reply( array( 'scope' => 'create update' ) );
