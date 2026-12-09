@@ -98,7 +98,9 @@ Works best with the Post Kinds for IndieWeb in Block Themes companion plugin: th
 3. Attach a photo if you like — every Doing kind except Video accepts one, and the first photo becomes the post's featured image.
 4. Add your note or rating and post.
 
-If lookup says a source is "not configured," add the relevant API key under Post Kinds → API Connections — music, book, game, and venue search only work once their keys are set there.
+To log a board game session, link your own copy, or add a game to your Games Collector catalog, see [Log and collect games](/outpost/games/).
+
+If lookup says a source is "not configured," add the relevant API key in Post Kinds under Reactions → API Connections — music, book, game, and venue search only work once their keys are set there.
 
 ## Post a recipe
 
