@@ -848,32 +848,30 @@ describe('a review open when the account changes in another tab', () => {
 	it('"Discard shared content" leaves a photo the next account shared alone (P4G-02)', async () => {
 		stash_share_target({ tab: 'note', content: 'Account A words' });
 		mount();
-		await wait(30);
+		await vi.waitFor(() => expect(region()?.textContent).toContain('Account A words'), { timeout: 5000 });
 		other_tab_changes_account();
 		await b_photo();
 
 		click('Discard shared content');
-		await wait(40);
+		await vi.waitFor(() => expect(root.textContent).toMatch(/expired/i), { timeout: 5000 });
 
 		expect((await read_share_inbox(inbox_env)).pending?.title).toBe('Account B photo');
-		expect(root.textContent).toMatch(/expired/i);
 	});
 
 	it('"Discard both" leaves a photo the next account shared alone (P4G-02)', async () => {
 		stash_share_target({ tab: 'note', content: 'Account A first' });
 		mount();
-		await wait(30);
+		await vi.waitFor(() => expect(region()?.textContent).toContain('Account A first'), { timeout: 5000 });
 		stash_share_target({ tab: 'note', content: 'Account A second' });
 		remount();
-		await wait(30);
+		await vi.waitFor(() => expect(region()?.textContent).toContain('Account A second'), { timeout: 5000 });
 		other_tab_changes_account();
 		await b_photo();
 
 		click('Discard both');
-		await wait(40);
+		await vi.waitFor(() => expect(root.textContent).toMatch(/expired/i), { timeout: 5000 });
 
 		expect((await read_share_inbox(inbox_env)).pending?.title).toBe('Account B photo');
-		expect(root.textContent).toMatch(/expired/i);
 	});
 
 	it('a photo that replaced the reviewed one is never deleted by this review (P4H-01)', async () => {
