@@ -254,14 +254,19 @@ describe('ReplyMode variant picker', () => {
 	it('structure.css collapses .outpost-status--empty without removing it from the accessibility tree', async () => {
 		const { readFileSync } = await import('node:fs');
 		const { resolve } = await import('node:path');
-		const css = readFileSync(resolve(__dirname, '../../styles/structure.css'), 'utf8');
-		const block = css.match(/\.outpost-status--empty\s*\{([^}]*)\}/);
-		expect(block, '.outpost-status--empty rule must exist in structure.css').not.toBeNull();
-		const body = block![1]!;
-		expect(body).toMatch(/max-height\s*:\s*0/);
-		expect(body).toMatch(/overflow\s*:\s*hidden/);
-		expect(body).toMatch(/padding\s*:\s*0/);
-		expect(body).not.toMatch(/display\s*:\s*none/i);
-		expect(body).not.toMatch(/visibility\s*:\s*hidden/i);
+		const raw = readFileSync(resolve(__dirname, '../../styles/structure.css'), 'utf8');
+		const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+		const blocks = [...css.matchAll(/[^{}]*\.outpost-status--empty(?![a-zA-Z0-9_-])[^{}]*\{([^}]*)\}/g)];
+		expect(blocks.length, '.outpost-status--empty rule must exist in structure.css').toBeGreaterThan(0);
+
+		const combined = blocks.map((m) => m[1]!).join(';');
+		expect(combined).toMatch(/(?:^|[;\s])max-height\s*:\s*0(?![.\d])/);
+		expect(combined).toMatch(/(?:^|[;\s])overflow\s*:\s*hidden(?=[;\s}]|$)/);
+		expect(combined).toMatch(/(?:^|[;\s])padding\s*:\s*0(?![.\d])/);
+		for (const match of blocks) {
+			const body = match[1]!;
+			expect(body).not.toMatch(/(?:^|[;\s])display\s*:\s*none/i);
+			expect(body).not.toMatch(/(?:^|[;\s])visibility\s*:\s*hidden/i);
+		}
 	});
 });
