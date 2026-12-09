@@ -239,8 +239,14 @@ final class FetchRecentClockTimeRestTest extends TestCase {
 		// envelope key before scanning the rest of the payload (including
 		// every item's `fetched_at`) for sentinel clock forms.
 		if ( array_key_exists( 'fetched_at', $data ) ) {
-			$this->assertIsString( $data['fetched_at'], 'Top-level envelope fetched_at is an ISO timestamp.' );
-			$envelope_ts = strtotime( $data['fetched_at'] );
+			$fetched_at = $data['fetched_at'];
+			$this->assertIsString( $fetched_at, 'Top-level envelope fetched_at is a string.' );
+			$this->assertMatchesRegularExpression(
+				'/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\+00:00|Z)$/',
+				$fetched_at,
+				'Top-level envelope fetched_at is a strict UTC ISO-8601 timestamp.'
+			);
+			$envelope_ts = strtotime( $fetched_at );
 			$this->assertNotFalse( $envelope_ts, 'Top-level envelope fetched_at parses as a timestamp.' );
 			$this->assertGreaterThanOrEqual( $before - 2, $envelope_ts, 'Top-level envelope fetched_at reflects request time, not a historical event.' );
 			$this->assertLessThanOrEqual( $after + 2, $envelope_ts, 'Top-level envelope fetched_at reflects request time, not a historical event.' );
@@ -462,19 +468,24 @@ final class FetchRecentClockTimeRestTest extends TestCase {
 	public function envelope_fetched_at_matching_a_sentinel_minute_does_not_false_positive(): void {
 		$sentinel = self::OURA_WORKOUTS[1]['start_datetime'];
 
-		$clean_envelope = self::without_envelope_fetched_at(
-			array(
-				'provider_id' => 'oura',
-				'fetched_at'  => '2026-12-09T17:29:58+00:00',
-				'items'       => array(
-					array(
-						'id'         => 'oura-workout-f44-wk-late',
-						'title'      => 'Running',
-						'fetched_at' => '2026-11-09',
-					),
+		$raw_envelope = array(
+			'provider_id' => 'oura',
+			'fetched_at'  => '2026-12-09T17:29:58+00:00',
+			'items'       => array(
+				array(
+					'id'         => 'oura-workout-f44-wk-late',
+					'title'      => 'Running',
+					'fetched_at' => '2026-11-09',
 				),
-			)
+			),
 		);
+		$this->assertNotSame(
+			array(),
+			self::hits( array( $sentinel ), (string) wp_json_encode( $raw_envelope ) ),
+			'Pre-condition: raw envelope fetched_at collides with the sentinel minute before stripping.'
+		);
+
+		$clean_envelope = self::without_envelope_fetched_at( $raw_envelope );
 		$this->assertSame(
 			array(),
 			self::hits( array( $sentinel ), (string) wp_json_encode( $clean_envelope ) ),
