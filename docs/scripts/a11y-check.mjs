@@ -7,7 +7,7 @@ import { startPreview } from './preview-server.mjs';
 
 const PAGES = process.env.A11Y_PAGES
 	? process.env.A11Y_PAGES.split(',')
-	: ['', 'installation/', 'settings/', 'common-tasks/', 'faq/', 'this-page-does-not-exist/'];
+	: ['', 'installation/', 'settings/', 'common-tasks/', 'faq/', 'games/', 'this-page-does-not-exist/'];
 
 const { base, stop } = await startPreview(4327);
 const browser = await chromium.launch();

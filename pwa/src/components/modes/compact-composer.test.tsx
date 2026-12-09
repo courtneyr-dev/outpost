@@ -101,10 +101,10 @@ describe('P1/P2: compact type pickers keep every type visible', () => {
 		}
 	});
 
-	it('Reply shows all 11 types in one compact radio group, none behind a disclosure', () => {
+	it('Reply shows all 12 types in one compact radio group, none behind a disclosure', () => {
 		mount(<ReplyMode token={token} />);
 		const group = radios('outpost-reply-variant');
-		expect(group).toHaveLength(11);
+		expect(group).toHaveLength(12);
 		const fieldset = group[0]?.closest('fieldset');
 		expect(fieldset?.classList.contains('outpost-variant-picker--compact')).toBe(true);
 		for (const radio of group) {

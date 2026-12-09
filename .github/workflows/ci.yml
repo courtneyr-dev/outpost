@@ -136,11 +136,19 @@ jobs:
           test -d build/pwa/assets || { echo "build:wp deleted build/pwa"; exit 1; }
           git diff --exit-code --stat -- build/pwa || { echo "build:wp modified build/pwa"; exit 1; }
 
-      - name: Vite production build smoke
-        # Verifies the bundle assembles. Doesn't compare hashes — committed
-        # build/pwa/ is what staging deploys reference; CI rebuilds for
-        # smoke only and discards the output.
-        run: npm run build
+      - name: Committed PWA bundle matches fresh Vite build
+        # Committed build/pwa/ is what staging and production deploys serve.
+        # Rebuild and fail if any tracked file drifted or a new hashed asset
+        # was emitted without being committed.
+        run: |
+          npm run build
+          git diff --exit-code --stat -- build/pwa || { echo "Committed build/pwa/ is stale — run 'npm run build' and commit the updated assets."; exit 1; }
+          untracked=$(git ls-files --others --exclude-standard -- build/pwa)
+          if [ -n "$untracked" ]; then
+            echo "Fresh build emitted uncommitted files in build/pwa/:"
+            echo "$untracked"
+            exit 1
+          fi
 
   test-integration:
     name: Integration suite (wp-env + WireMock)
