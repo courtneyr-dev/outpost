@@ -68,7 +68,7 @@ function rsvp_radios(): HTMLInputElement[] {
 }
 
 describe('ReplyMode variant picker', () => {
-	it('renders 11 variant radios in order', () => {
+	it('renders 12 variant radios in order', () => {
 		mount();
 		const values = variant_radios().map((r) => r.value);
 		expect(values).toEqual([
@@ -82,6 +82,7 @@ describe('ReplyMode variant picker', () => {
 			'wishlist',
 			'tag',
 			'acquisition',
+			'review',
 			'issue',
 		]);
 	});
@@ -248,5 +249,24 @@ describe('ReplyMode variant picker', () => {
 		await flush();
 		expect(banner.classList.contains('outpost-status--empty')).toBe(true);
 		expect(banner.textContent).toBe('');
+	});
+
+	it('structure.css collapses .outpost-status--empty without removing it from the accessibility tree', async () => {
+		const { readFileSync } = await import('node:fs');
+		const { resolve } = await import('node:path');
+		const raw = readFileSync(resolve(__dirname, '../../styles/structure.css'), 'utf8');
+		const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+		const blocks = [...css.matchAll(/[^{}]*\.outpost-status--empty(?![a-zA-Z0-9_-])[^{}]*\{([^}]*)\}/g)];
+		expect(blocks.length, '.outpost-status--empty rule must exist in structure.css').toBeGreaterThan(0);
+
+		const combined = blocks.map((m) => m[1]!).join(';');
+		expect(combined).toMatch(/(?:^|[;\s])max-height\s*:\s*0(?![.\d])/);
+		expect(combined).toMatch(/(?:^|[;\s])overflow\s*:\s*hidden(?=[;\s}]|$)/);
+		expect(combined).toMatch(/(?:^|[;\s])padding\s*:\s*0(?![.\d])/);
+		for (const match of blocks) {
+			const body = match[1]!;
+			expect(body).not.toMatch(/(?:^|[;\s])display\s*:\s*none/i);
+			expect(body).not.toMatch(/(?:^|[;\s])visibility\s*:\s*hidden/i);
+		}
 	});
 });
