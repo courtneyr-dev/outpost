@@ -249,4 +249,18 @@ describe('ReplyMode variant picker', () => {
 		expect(banner.classList.contains('outpost-status--empty')).toBe(true);
 		expect(banner.textContent).toBe('');
 	});
+
+	it('structure.css collapses .outpost-status--empty without removing it from the accessibility tree', async () => {
+		const { readFileSync } = await import('node:fs');
+		const { resolve } = await import('node:path');
+		const css = readFileSync(resolve(__dirname, '../../styles/structure.css'), 'utf8');
+		const block = css.match(/\.outpost-status--empty\s*\{([^}]*)\}/);
+		expect(block, '.outpost-status--empty rule must exist in structure.css').not.toBeNull();
+		const body = block![1]!;
+		expect(body).toMatch(/max-height\s*:\s*0/);
+		expect(body).toMatch(/overflow\s*:\s*hidden/);
+		expect(body).toMatch(/padding\s*:\s*0/);
+		expect(body).not.toMatch(/display\s*:\s*none/i);
+		expect(body).not.toMatch(/visibility\s*:\s*hidden/i);
+	});
 });
