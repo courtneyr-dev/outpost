@@ -172,6 +172,28 @@ describe('game share in the Reply tab', () => {
 		expect(posted_bodies[0]).not.toContain('mp-xfn');
 	});
 
+	it('posts a shared board game as review (item) with pkiw-kind review and no mp-xfn', async () => {
+		share(W1_URL, 'bgg');
+		mount();
+		await flush(2);
+		click_variant('review');
+		await flush();
+
+		const body = root.querySelector('#outpost-reply-content') as HTMLTextAreaElement;
+		body.value = 'Tight resource tension for two players.';
+		body.dispatchEvent(new Event('input', { bubbles: true }));
+		await flush();
+
+		await submit();
+
+		expect(posted_bodies).toHaveLength(1);
+		const fields = new URLSearchParams(posted_bodies[0]);
+		expect(fields.get('item')).toBe(W1_URL);
+		expect(fields.get('pkiw-kind')).toBe('review');
+		expect(fields.get('content')).toBe('Tight resource tension for two players.');
+		expect(posted_bodies[0]).not.toContain('mp-xfn');
+	});
+
 	it('sends mp-xfn only after the author ticks a relationship', async () => {
 		share(W1_URL, 'bgg');
 		mount();
