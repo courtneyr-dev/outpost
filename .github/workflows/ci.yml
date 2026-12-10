@@ -496,7 +496,7 @@ jobs:
 
   e2e-game-flows:
     name: Game flows (mobile, PWA, keyboard, screen reader)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     # OUT-MOBILE: Playwright runs of the play, add-to-collection and share
     # flows on wp-env. No other job runs tests/e2e, so this is the smallest
