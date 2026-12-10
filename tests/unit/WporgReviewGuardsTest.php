@@ -139,7 +139,7 @@ final class WporgReviewGuardsTest extends TestCase {
 		$this->assertFileExists( $root . '/CHANGELOG.md' );
 		$this->assertMatchesRegularExpression( '/^CHANGELOG\.md$/m', (string) file_get_contents( $root . '/.distignore' ), 'CHANGELOG.md is not packaged.' );
 		$this->assertSame( 1, preg_match( '/^Stable tag:\s*(\S+)\s*$/m', $readme, $tag ) );
-		$this->assertSame( '1.0.30', $tag[1], 'No version other than 1.0.30.' );
+		$this->assertSame( '1.1.0', $tag[1], 'No version other than 1.1.0.' );
 	}
 
 	/**
