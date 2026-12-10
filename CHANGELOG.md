@@ -7,6 +7,8 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
 ### Added
 
 - Documentation: a [Log and collect games](https://courtneyr-dev.github.io/outpost/games/) page on the docs site covers playing, collecting and sharing games with Post Kinds and Games Collector. Docs only; no code change.
