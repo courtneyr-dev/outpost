@@ -3,7 +3,7 @@
 Contributors:      courane01
 Tags:              indieweb, micropub, posse, pwa, syndication
 Tested up to:      7.2
-Stable tag:        1.0.30
+Stable tag:        1.1.0
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Requires at least: 6.5
@@ -102,17 +102,19 @@ Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett),
 
 == Changelog ==
 
+= 1.1.0 =
+* Added: Daymark Marks syndication receipt handling and choice settings.
+* Added: Games Collector game lookup, play/collection logging, and share-picker support (including Review posts).
+* Fixed: Hardened external URL validation and PWA empty-state guards.
+* Tested with WordPress 7.2.
+
 = 1.0.30 =
 * Fixed: "More options" opens only in the composer mode on screen, so Home scrolls on a phone again.
 * Fixed: text typed just before a reload or switching apps stays in the draft.
-
-= 1.0.29 =
-* Added: two write abilities, manual-share and capture-syndication, each off until you turn it on under Agent abilities, and a dry run by default.
-* Security: composer helper routes need a create or update token, the composer CSP is stricter, link previews and covers accept only HTTP(S) HTML up to 5 MB, and uninstall removes every settings tab.
 
 Earlier versions: CHANGELOG.md in the source repository.
 
 == Upgrade Notice ==
 
-= 1.0.30 =
-Fixes Home scrolling on phones and keeps the last words typed before a reload. Includes 1.0.29: two agent abilities, both off by default. A token with only the read scope can no longer use the composer helper routes.
+= 1.1.0 =
+Adds Daymark interoperability, Games Collector play and collection logging, hardened URL validation, and WordPress 7.2 support.
