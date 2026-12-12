@@ -3,7 +3,7 @@
 Contributors:      courane01
 Tags:              indieweb, micropub, posse, pwa, syndication
 Tested up to:      7.2
-Stable tag:        1.1.0
+Stable tag:        1.1.1
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Requires at least: 6.5
@@ -18,7 +18,7 @@ Outpost is a mobile WordPress PWA at `/post`. It publishes notes, replies, photo
 
 * Modes: Post, Reply, Doing, Life, Photo (alt text required), and Recipe.
 * Installs to your home screen, keeps unsent text on the device, and queues posts made offline for the account that wrote them.
-* Accepts shares from Android's share sheet and an Apple Shortcut; shared content waits until you choose Use or Discard.
+* Accepts shares from Android's share sheet and compatible Apple Shortcuts; shared content waits until you choose Use or Discard.
 
 Documentation: [courtneyr-dev.github.io/outpost](https://courtneyr-dev.github.io/outpost/).
 
@@ -49,9 +49,9 @@ Not yet. The composer lives at `/post/` and calls `/wp-json/` from the root of y
 
 Outpost publishes to your own site. It contacts a service below only for the feature named, and only when you use it. Recognizing a pasted link's host happens on your server and contacts nothing.
 
-Syndication (only for chips you leave on; the post's URL or content is sent):
+Syndication sends the post’s URL or content to selected services. Telegraph uses a separate site setting.
 
-* Telegraph: off unless the `outpost_telegraph_enabled` option is set; then each published post (never a password-protected one) goes to api.telegra.ph with its author name and URL, which makes a public copy; the first use creates a Telegraph account from your site's name and address and stores its token. [Terms](https://telegram.org/tos), [Privacy](https://telegram.org/privacy)
+* Telegraph: off unless the `outpost_telegraph_enabled` option is set; then api.telegra.ph receives the title, content, author name and URL for a public copy of eligible published posts. Password-protected posts and posts marked to skip Telegraph are excluded; the first use creates a Telegraph account from your site's name and address and stores its token. [Terms](https://telegram.org/tos), [Privacy](https://telegram.org/privacy)
 * Beehiiv (api.beehiiv.com): [Terms](https://www.beehiiv.com/tou), [Privacy](https://www.beehiiv.com/privacy)
 * Buttondown (api.buttondown.email): [Terms](https://buttondown.com/legal/terms), [Privacy](https://buttondown.com/legal/privacy)
 * Kit (api.convertkit.com; the broadcast's app.kit.com URL is saved on the post, never requested): [Terms](https://kit.com/terms), [Privacy](https://kit.com/privacy)
@@ -78,13 +78,13 @@ Connected accounts (only after you connect one; an encrypted token is stored on 
 Manual share (your site sends nothing; tapping a chip opens the service in your browser or app with the post's link and text, and for Pinterest its image URL):
 
 * Facebook ([Terms](https://www.facebook.com/terms.php), [Privacy](https://www.facebook.com/privacy/policy/)), X ([Terms](https://x.com/en/tos), [Privacy](https://x.com/en/privacy)), Threads ([Terms](https://help.instagram.com/769983657850450), [Privacy](https://help.instagram.com/515230437301944)), Pinterest ([Terms](https://policy.pinterest.com/en/terms-of-service), [Privacy](https://policy.pinterest.com/en/privacy-policy)), Reddit ([Terms](https://redditinc.com/policies/user-agreement), [Privacy](https://www.reddit.com/policies/privacy-policy)), LinkedIn ([Terms](https://www.linkedin.com/legal/user-agreement), [Privacy](https://www.linkedin.com/legal/privacy-policy)), Instagram ([Terms](https://help.instagram.com/581066165581870), [Privacy](https://privacycenter.instagram.com/policy)), TikTok ([Terms](https://www.tiktok.com/legal/page/row/terms-of-service/en), [Privacy](https://www.tiktok.com/legal/page/row/privacy-policy/en)), Flickr ([Terms](https://www.flickr.com/help/terms), [Privacy](https://www.flickr.com/help/privacy))
-* The iOS Shortcut installer links to www.icloud.com/shortcuts/ and opens only when you tap it. [Terms](https://www.apple.com/legal/internet-services/icloud/), [Privacy](https://www.apple.com/legal/privacy/)
+* The iOS bridge has no published installer yet. A future installer would open www.icloud.com/shortcuts/ only on request. [Terms](https://www.apple.com/legal/internet-services/icloud/), [Privacy](https://www.apple.com/legal/privacy/)
 
 Sign-in happens between your browser and your own site's IndieAuth endpoint; nothing goes to a third party.
 
 == Source Code ==
 
-Source, tests, and build tooling: [github.com/courtneyr-dev/outpost](https://github.com/courtneyr-dev/outpost). The composer (`build/pwa/`) is built from `pwa/src/` (TypeScript and Preact); the block-editor sidebar (`build/index.js`, `build/index.css`, `build/index-rtl.css`) from `src/`. Rebuild with Node 20.10 or newer: `npm install`, then `npm run build:all` (runs `npm run build:wp` and `npm run build`). Preact (MIT License, Copyright (c) 2015-present Jason Miller) is included; its license is in `THIRD-PARTY-LICENSES.txt`.
+Source, tests, and build tooling: [github.com/courtneyr-dev/outpost](https://github.com/courtneyr-dev/outpost). The composer (`build/pwa/`) is built from `pwa/src/` (TypeScript and Preact); the block-editor sidebar (`build/index.js`, `build/index.css`, `build/index-rtl.css`) from `src/`. With Node 22.13+ and npm 10+, run `npm ci`, then `npm run build:all` (runs `npm run build:wp` and `npm run build`). Preact (MIT License, Copyright (c) 2015-present Jason Miller) is included; its license is in `THIRD-PARTY-LICENSES.txt`.
 
 == Screenshots ==
 
@@ -101,6 +101,9 @@ Source, tests, and build tooling: [github.com/courtneyr-dev/outpost](https://git
 Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett), the Micropub and IndieAuth plugins (David Shanske, Matthias Pfefferle), Bridgy (Ryan Barrett), and Preact (Jason Miller and contributors).
 
 == Changelog ==
+
+= 1.1.1 =
+* Check both WordPress ability functions before fetching drafts. Clarify Telegraph sharing and build requirements.
 
 = 1.1.0 =
 * Added: Daymark Marks syndication receipt handling and choice settings.
