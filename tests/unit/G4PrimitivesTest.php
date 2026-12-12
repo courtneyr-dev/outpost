@@ -339,6 +339,7 @@ final class G4PrimitivesTest extends \WP_Mock\Tools\TestCase {
 	}
 
 	public function test_composite_enricher_failure_does_not_block_primary(): void {
+		WP_Mock::userFunction( 'sanitize_key' )->andReturnUsing( static fn( string $key ): string => preg_replace( '/[^a-z0-9_-]/', '', strtolower( $key ) ) );
 		WP_Mock::userFunction( 'get_transient' )->andReturn( false );
 		WP_Mock::userFunction( 'set_transient' )->andReturn( true );
 
