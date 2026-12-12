@@ -35,6 +35,15 @@ final class MicropubBridgesTest extends \WP_Mock\Tools\TestCase {
 		return $ref->invoke( null, ...$args );
 	}
 
+	public function test_gallery_filter_distinguishes_two_post_objects_with_equal_values(): void {
+		$first  = (object) array( 'ID' => 1 );
+		$second = clone $first;
+		WP_Mock::onFilter( 'activitypub_attachment_ids' )->with( array(), $first )->reply( array( 11 ) );
+		WP_Mock::onFilter( 'activitypub_attachment_ids' )->with( array(), $second )->reply( array( 22 ) );
+		$this->assertSame( array( 11 ), apply_filters( 'activitypub_attachment_ids', array(), $first ) );
+		$this->assertSame( array( 22 ), apply_filters( 'activitypub_attachment_ids', array(), $second ) );
+	}
+
 	// --- Featured image bridge --------------------------------------------
 
 	public function test_featured_image_set_from_first_photo(): void {

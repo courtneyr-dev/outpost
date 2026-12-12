@@ -1,6 +1,6 @@
 <?php
 /**
- * Exercise Micropub's local-media create and ActivityPub's classic gallery adapter.
+ * Exercise Micropub's local-media create and ActivityPub's gallery transformation.
  *
  * @package Outpost\Tests\Integration
  */
@@ -42,14 +42,12 @@ final class CompanionActivityPubPassthroughTest extends TestCase {
 		wp_set_current_user( $this->author );
 		$this->supported = post_type_supports( 'post', 'activitypub' );
 		add_post_type_support( 'post', 'activitypub' );
-		add_filter( 'activitypub_attachment_ids', array( \Activitypub\Integration\Classic_Editor::class, 'filter_attached_media_ids' ), 10, 2 );
 	}
 
 	protected function tearDown(): void {
 		if ( ! $this->supported ) {
 			remove_post_type_support( 'post', 'activitypub' );
 		}
-		remove_filter( 'activitypub_attachment_ids', array( \Activitypub\Integration\Classic_Editor::class, 'filter_attached_media_ids' ), 10 );
 		foreach ( $this->images as $id ) {
 			wp_delete_attachment( $id, true );
 		}
@@ -126,14 +124,7 @@ final class CompanionActivityPubPassthroughTest extends TestCase {
 		foreach ( $this->images as $id ) {
 			$this->assertSame( $this->post_id, (int) wp_get_post_parent_id( $id ) );
 		}
-		// The classic adapter subtracts the three media groups from this limit.
-		$limit = static fn() => 7;
-		add_filter( 'pre_option_activitypub_max_image_attachments', $limit );
-		try {
-			$object = \Activitypub\Transformer\Post::transform( $post )->to_object();
-		} finally {
-			remove_filter( 'pre_option_activitypub_max_image_attachments', $limit );
-		}
+		$object = \Activitypub\Transformer\Post::transform( $post )->to_object();
 		$media = $object->get_attachment();
 		$this->assertCount( count( $alts ), $media );
 		$this->assertSame( $urls, array_column( $media, 'url' ) );
@@ -156,6 +147,30 @@ final class CompanionActivityPubPassthroughTest extends TestCase {
 			$this->assertSame( $alts[ $index ], get_post_meta( $id, '_wp_attachment_image_alt', true ) );
 			$this->assertSame( $alts[ $index ], $media[ $index ]['name'] );
 		}
+	}
+
+	public function test_gallery_respects_the_posts_activitypub_limit(): void {
+		$this->publish( array( 'First', 'Second', 'Third', 'Fourth' ) );
+		$post = get_post( $this->post_id );
+		update_post_meta( $post->ID, 'activitypub_max_image_attachments', 2 );
+		$object = \Activitypub\Transformer\Post::transform( $post )->to_object();
+		$this->assertSame( array( 'First', 'Second' ), array_column( $object->get_attachment(), 'name' ) );
+		update_post_meta( $post->ID, 'activitypub_max_image_attachments', 0 );
+		$object = \Activitypub\Transformer\Post::transform( $post )->to_object();
+		$this->assertEmpty( $object->get_attachment() );
+	}
+
+	public function test_only_selected_local_images_follow_the_outpost_post(): void {
+		$this->publish( array( 'First', 'Second', 'Third', 'Fourth' ) );
+		$post = get_post( $this->post_id );
+		$urls = array_map( 'wp_get_attachment_url', $this->images );
+		wp_update_post( array( 'ID' => $this->images[1], 'post_parent' => 0 ) );
+		update_post_meta( $post->ID, 'mf2_photo', array( $urls[0], $urls[1], array( 'value' => $urls[3] ), $urls[3], 'https://example.test/external.jpg' ) );
+		$existing = array( array( 'id' => $this->images[0] ) );
+		$expected = array( $existing[0], array( 'id' => $this->images[3] ) );
+		$this->assertSame( $expected, \Outpost_Micropub_Bridges::gallery_attachments( $existing, $post ) );
+		update_post_meta( $post->ID, 'micropub_auth_response', array( 'client_id' => home_url( '/other/' ) ) );
+		$this->assertSame( $existing, \Outpost_Micropub_Bridges::gallery_attachments( $existing, $post ) );
 	}
 
 	/** @test */

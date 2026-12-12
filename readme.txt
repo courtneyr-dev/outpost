@@ -103,7 +103,7 @@ Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett),
 == Changelog ==
 
 = 1.1.1 =
-* Check both WordPress ability functions before fetching drafts. Clarify Telegraph sharing and build requirements.
+* Fix ActivityPub galleries and draft loading. Clarify Telegraph sharing and build requirements.
 
 = 1.1.0 =
 * Added: Daymark Marks syndication receipt handling and choice settings.

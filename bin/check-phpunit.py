@@ -5,7 +5,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 suite = sys.argv[1]
-minimum = {"unit": 2109, "integration": 724}[suite]
+minimum = {"unit": 2110, "integration": 726}[suite]
 listing = subprocess.check_output(
     ["vendor/bin/phpunit", "--testsuite=" + suite, "--list-tests"], text=True
 )
