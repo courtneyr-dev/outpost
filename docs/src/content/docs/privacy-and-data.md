@@ -1,9 +1,9 @@
 ---
 title: Privacy and data
-description: "What Outpost 1.0.24 stores on your site and device, which external services it contacts, what it adds to your public pages, and what uninstalling leaves behind."
+description: "What Outpost 1.1.1 stores on your site and device, which services it contacts and what uninstalling removes."
 ---
 
-What Outpost stores on your site and your device, which external services it talks to, what it adds to your public pages, and what uninstalling removes. This page describes version 1.0.24 and comes from reading the plugin source for that version.
+Outpost stores posts and connected accounts on your WordPress site. Your browser keeps drafts and queued posts on your device. Deleting the plugin leaves published posts and copies on external services in place.
 
 ## Data stored in your WordPress database
 
@@ -16,7 +16,7 @@ What Outpost stores on your site and your device, which external services it tal
 - `outpost_appearance_schema`: records whether the site predates per-person style sources, so people who used Outpost before 1.0.24 keep Use Site Theme.
 - `outpost_bridgy_silos_enabled`: which Bridgy destinations are on.
 - `outpost_telegraph_enabled` and the `outpost_telegraph_*` author settings, when you use Telegraph.
-- `outpost_creds_*`: encrypted credentials for connected services.
+- `outpost_creds_*`: encrypted credentials for services configured to share credentials across the site. By default, connected accounts use per-person storage.
 - Transients for rate limiting and caching, all named `outpost_*` (for example `outpost_config_rl_*`, `outpost_geocode_*`, and `outpost_composite_*`).
 
 ### Post meta
@@ -37,18 +37,23 @@ Attached to individual posts as they're published or syndicated:
 - `outpost_creds_*`: your OAuth and API credentials, encrypted with libsodium (`sodium_crypto_secretbox`). Telegraph tokens moved into this encrypted store in version 1.0.0; an older plaintext copy is migrated into it and deleted the first time the adapter runs.
 - `outpost_dismissed_encryption_key_notice_*`: which version of the encryption-key notice you dismissed.
 
+## Disconnect a service
+
+In **OAuth Connections**, disconnect each account you no longer use. Outpost removes your local credentials. It also asks Oura, Polar and WHOOP to revoke access. If that request fails, local removal still proceeds. For Notion, Ride With GPS and Ravelry, disconnecting only removes local credentials. Check the connected apps in each provider’s account settings and revoke any remaining access there.
+
+WordPress’s **Export Personal Data** and **Erase Personal Data** tools don’t disconnect your Outpost accounts. Outpost 1.1.1 doesn’t add a personal data exporter or eraser. Review posts, service connections and device storage separately.
+
 ## What uninstalling removes
 
-Deleting Outpost from the Plugins screen runs its uninstaller on a single site and on every site of a multisite network. In 1.0.24 it removes:
+When you delete Outpost from the Plugins screen, its uninstaller runs on each site in the network or on your single site. Outpost 1.1.1 removes the following data.
 
-- Every option above except `outpost_appearance_schema`.
-- Every user-meta key above except `outpost_appearance_source`.
+- Outpost options, including `outpost_appearance_schema`.
+- Outpost user settings, including `outpost_appearance_source`, the start screen and saved service credentials.
 - The syndication, POSSE, manual-share, Bridgy, Telegraph, XFN, and check-in post meta.
 - All `outpost_*` transients and the scheduled syndication retries.
 
 It leaves these behind:
 
-- **`outpost_appearance_source` user meta and the `outpost_appearance_schema` option**, both added in 1.0.24. They hold only a style choice and a version marker. To remove them after uninstalling, run `wp user meta delete <user-id> outpost_appearance_source` for each person and `wp option delete outpost_appearance_schema`.
 - **Any `_outpost_oura_*`, `_outpost_whoop_*`, or `_outpost_polar_*` activity meta** on posts you created from connected services. It stays with those posts, like the posts themselves.
 - Your posts, media, alt text, featured images, categories, and other plugins' data.
 
@@ -56,18 +61,18 @@ The [Uninstall](/outpost/uninstall/) page walks through it.
 
 ## External services contacted
 
-Outpost is a syndication tool, so outbound connections are part of what it does. Nothing is contacted for a service you haven't configured, connected, pasted a link to, or tapped a chip for. Outpost sends no analytics or telemetry.
+Outpost contacts services through the features below. Enabling Telegraph affects eligible posts across the site.
 
 - **Your own site:** all posting goes through your site's Micropub endpoint, and sign-in through your IndieAuth endpoint.
 - **Bridgy:** brid.gy, fed.brid.gy, and bsky.brid.gy, through your site's Webmention plugin, when a Bridgy chip is on.
-- **Publishing platforms**, when configured: Telegraph (api.telegra.ph), Beehiiv, Buttondown, Kit, and write.as.
+- **Publishing platforms:** Beehiiv, Buttondown, Kit and write.as receive post data when selected and enabled. Turning Telegraph on creates public copies of eligible posts on telegra.ph. Password-protected posts and posts marked to skip Telegraph stay off that service. Turning it off leaves existing copies in place.
 - **Connected accounts**, when you connect them under OAuth Connections: Notion (api.notion.com), Oura (api.ouraring.com), WHOOP (api.prod.whoop.com), Polar Flow (polaraccesslink.com and polarremote.com), Ride With GPS (ridewithgps.com), and Ravelry (ravelry.com). Connecting Oura, WHOOP, or Polar Flow lets you pull health and activity data into WordPress.
-- **Check-in location search:** nominatim.openstreetmap.org, only when you search for a place.
-- **Pasted links:** when you paste a link, your site fetches that page's metadata. Spotify, YouTube, SoundCloud, Vimeo, and others are asked through their public oEmbed endpoints.
-- **Media lookups:** the "Look it up" search contacts no service from Outpost. It hands the query to the Post Kinds for IndieWeb in Block Themes plugin, which runs the lookup through your own site.
+- **Check-in location search:** when you search for a place, your site sends the search text to nominatim.openstreetmap.org unless it has cached results. It caches results for up to a day.
+- **Link previews:** Outpost recognizes the host locally. Fetching a preview can contact the linked page, its feed or an oEmbed provider such as Spotify, YouTube, SoundCloud or Vimeo. Shared text and links can appear in the composer URL, browser history and server logs.
+- **Media lookups:** Post Kinds for IndieWeb can send your search to external services. When your browser loads cover images, the image hosts receive your IP address.
 - **Manual-share handoffs** (Facebook, X, Threads, Pinterest, Reddit, LinkedIn, Instagram, TikTok, Flickr): your site never contacts these. Tapping the chip opens the service's share page or app on your device with your post's link and text.
 
-The plugin's [readme.txt](https://github.com/courtneyr-dev/outpost/blob/main/readme.txt) lists every host with its terms and privacy links.
+See **External services** in the readme.txt file that came with your version of Outpost for service names and policy links.
 
 ## Data stored on your device (browser)
 

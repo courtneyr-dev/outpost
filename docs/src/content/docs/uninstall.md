@@ -21,25 +21,20 @@ WordPress removes the plugin files and runs Outpost's uninstall script.
 
 ## What the uninstaller removes — and what it doesn't
 
-Deleting the plugin runs Outpost's uninstaller on a single site and on every site of a multisite network. In version 1.0.24 it removes:
+When you delete Outpost 1.1.1, its uninstaller removes the following data from your site or each site in a multisite network.
 
 - **Outpost options:** settings, destination API keys, the generated encryption key, Bridgy silo choices, Telegraph settings, and the `/post` rewrite bookkeeping.
 - **Per-person data:** encrypted service credentials, the iOS Shortcut application password Outpost created (other application passwords stay), legacy iOS Shortcut tokens, Light, Dark, or System choices, token overrides, and dismissed-notice markers.
 - **Outpost's own post meta:** syndication targets and recorded syndication links, POSSE retry state, manual-share and Bridgy logs, Telegraph page links, XFN relationship choices, and check-in place names.
 - **Cached data** (transients) and any scheduled syndication retries.
 
-Two small records added in 1.0.24 stay behind: each person's style source choice (`outpost_appearance_source` user meta) and the site's `outpost_appearance_schema` option. Neither holds content or credentials. To remove them with WP-CLI:
-
-```bash
-wp option delete outpost_appearance_schema
-wp user list --field=ID | xargs -I % wp user meta delete % outpost_appearance_source
-```
+The uninstaller also removes the style source (`outpost_appearance_source`) and the site’s appearance version marker (`outpost_appearance_schema`). Before deleting Outpost, [disconnect your accounts](/outpost/privacy-and-data/#disconnect-a-service) and check each provider for remaining access.
 
 It never removes your posts or media, image alt text, featured images, categories, activity details attached to posts, or another plugin's data. For example, a Yoast focus keyphrase Outpost saved on your behalf stays with the post. [Privacy and data](/outpost/privacy-and-data/#what-uninstalling-removes) lists every option and meta key with its purpose.
 
 ## Remove the app from your phone
 
-Deleting the plugin doesn't remove the icon from your home screen. Remove it the way you remove any app: long-press the icon and choose the remove option. Queued offline drafts live in that installed app's browser storage and disappear with it.
+Before removing the home screen icon, review any queued posts. Publish or dismiss them, then clear the site’s storage on each device. Deleting the plugin on your site can’t clear your browser storage.
 
 ## Expected result
 

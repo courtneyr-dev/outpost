@@ -66,7 +66,7 @@ Previews and searches:
 * Media lookups, through the Post Kinds companion: your search text goes to TMDB ([Terms](https://www.themoviedb.org/api-terms-of-use), [Privacy](https://www.themoviedb.org/privacy-policy)), Open Library ([Terms and privacy](https://archive.org/about/terms.php)), MusicBrainz and Cover Art Archive ([Terms](https://musicbrainz.org/doc/About/Data_License), [Privacy](https://metabrainz.org/privacy)), RAWG ([Terms](https://rawg.io/terms), [Privacy](https://rawg.io/privacy_policy)), BoardGameGeek ([Terms](https://boardgamegeek.com/terms), [Privacy](https://boardgamegeek.com/privacy)), or Foursquare ([Terms](https://foursquare.com/legal/terms), [Privacy](https://foursquare.com/legal/privacy)). Your browser loads cover images from those services' image hosts, which see your IP address.
 * Nominatim (nominatim.openstreetmap.org): your place search. [Usage policy](https://operations.osmfoundation.org/policies/nominatim/), [Privacy](https://wiki.osmfoundation.org/wiki/Privacy_Policy)
 
-Connected accounts (only after you connect one; an encrypted token is stored on your site and sent to that service when you connect, disconnect, fetch recent activity in the block editor, or preview a Notion page you cite):
+When you connect an account, your site encrypts its token and sends it to that service for recent activity or Notion previews. Disconnect removes local credentials and requests revocation only from Oura, Polar and WHOOP. Check access at each provider. WordPress data erasure doesn’t disconnect accounts.
 
 * Notion (api.notion.com): [Terms and privacy](https://www.notion.com/terms)
 * Oura (cloud.ouraring.com, api.ouraring.com): [Terms](https://ouraring.com/terms-and-conditions), [Privacy](https://ouraring.com/privacy-policy)
