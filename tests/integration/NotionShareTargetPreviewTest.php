@@ -2,34 +2,6 @@
 /**
  * G8b — integration test: Notion API in share-target preview.
  *
- * Migrated 2026-05-08 from markTestSkipped stubs (3 of 6 tests). Third
- * per-cluster migration after G4b Og_Inbound (PR #65) and G4b
- * Composite_Inbound (PRs #66/#67). First cluster to exercise:
- *
- *   - Outpost_Mock_Server_Filter rewriting (api.notion.com → WireMock)
- *   - Outpost_Credentials_Store-backed OAuth token mock
- *   - REST endpoint dispatch via rest_get_server() with cookie auth
- *   - Real WP user creation + edit_posts capability gate
- *
- * 4th gotcha discovered (filed as follow-up):
- *
- *   REWRITABLE_HOSTS in Outpost_Mock_Server_Filter only includes
- *   upstream API hosts (api.notion.com), not the user-shared canonical
- *   URL hosts (notion.so / www.notion.so / *.notion.site). The
- *   `auth_required` source's fallback-to-extractor path (disconnected
- *   user → og:title scrape on www.notion.so) cannot migrate end-to-end
- *   without either expanding REWRITABLE_HOSTS (production change) or
- *   adding a per-test http_request_host_is_external escape hatch with
- *   matching WireMock stubs at the canonical-URL path.
- *
- *   Affected stubs (still skipped with explicit reasoning below):
- *     - disconnected_user_falls_through_to_og_title
- *     - anonymous_request_falls_through_to_og_title
- *     - notion_transport_failure_falls_through
- *
- *   The pattern surfaces in any future cluster whose source declares
- *   auth_required=true AND has a fallback-to-public-extractor branch.
- *
  * @package Outpost\Tests\Integration
  */
 
@@ -51,26 +23,18 @@ final class NotionShareTargetPreviewTest extends TestCase {
 	private const NOTION_PAGE_URL = 'https://www.notion.so/Workspace-aaaaaaaa11112222333344445555aaaa';
 
 	private int $test_user_id = 0;
+	private $previous_cookie;
+	private array $requests = array();
 
 	protected function setUp(): void {
 		parent::setUp();
-		if ( ! $this->integration_environment_ready() ) {
-			$this->markTestSkipped(
-				'Skipped under unit bootstrap or without OUTPOST_TEST_MOCK_SERVER_URL. '
-				. 'Run via `npm run test:integration` inside wp-env tests-cli + WireMock sidecar.'
-			);
-		}
-		Outpost_Mock_Server::reset();
-
-		// Wipe Notion page-fetch transient between tests so cache state
-		// doesn't bleed across cases. Keyed on the dashless page ID.
-		delete_transient( 'outpost_notion_page_' . self::NOTION_PAGE_ID );
+		$this->previous_cookie = $GLOBALS['wp_rest_auth_cookie'] ?? null;
 
 		// Real WP user with edit_posts capability — REST permission_callback
 		// gates on this. Direct wp_insert_user keeps tests independent of
 		// WP_UnitTestCase factory inheritance (matches PR #65/#66 pattern
 		// of extending plain TestCase).
-		$this->test_user_id = (int) wp_insert_user(
+		$id = wp_insert_user(
 			array(
 				'user_login' => 'g8b_test_' . uniqid(),
 				'user_pass'  => wp_generate_password( 24, true ),
@@ -78,7 +42,8 @@ final class NotionShareTargetPreviewTest extends TestCase {
 				'role'       => 'editor',
 			)
 		);
-		$this->assertGreaterThan( 0, $this->test_user_id, 'Failed to create test user.' );
+		$this->assertIsInt( $id );
+		$this->test_user_id = $id;
 		wp_set_current_user( $this->test_user_id );
 
 		// Arrive the way the PWA does: IndieAuth verified a bearer token
@@ -107,21 +72,15 @@ final class NotionShareTargetPreviewTest extends TestCase {
 		remove_filter( 'indieauth_response', array( self::class, 'outpost_pwa_response' ) );
 		remove_filter( 'indieauth_scopes', array( self::class, 'outpost_pwa_scopes' ) );
 		if ( $this->test_user_id > 0 ) {
+			delete_transient( 'outpost_preview_rl_' . $this->test_user_id );
 			Outpost_Credentials_Store::delete( 'notion', $this->test_user_id );
 			require_once ABSPATH . 'wp-admin/includes/user.php';
 			wp_delete_user( $this->test_user_id );
 			$this->test_user_id = 0;
 		}
 		wp_set_current_user( 0 );
+		$GLOBALS['wp_rest_auth_cookie'] = $this->previous_cookie;
 		parent::tearDown();
-	}
-
-	private function integration_environment_ready(): bool {
-		return function_exists( 'wp_safe_remote_get' )
-			&& class_exists( 'Outpost_Source_Notion' )
-			&& class_exists( 'Outpost_Credentials_Store' )
-			&& class_exists( 'Outpost_Mock_Server' )
-			&& defined( 'OUTPOST_TEST_MOCK_SERVER_URL' );
 	}
 
 	/**
@@ -144,6 +103,7 @@ final class NotionShareTargetPreviewTest extends TestCase {
 	 * @test
 	 */
 	public function connected_user_gets_structured_notion_preview(): void {
+		Outpost_Mock_Server::reset();
 		Outpost_Mock_Server::stub_from_fixture( 'notion/page-success-full.json' );
 		Outpost_Mock_Server::stub_from_fixture( 'notion/blocks-success.json' );
 
@@ -179,6 +139,7 @@ final class NotionShareTargetPreviewTest extends TestCase {
 	 * @test
 	 */
 	public function connected_user_unshared_page_surfaces_notice_and_falls_through(): void {
+		Outpost_Mock_Server::reset();
 		Outpost_Mock_Server::stub_from_fixture( 'notion/page-not-found.json' );
 
 		$persisted = Outpost_Credentials_Store::set(
@@ -211,6 +172,7 @@ final class NotionShareTargetPreviewTest extends TestCase {
 	 * @test
 	 */
 	public function non_notion_url_routes_unchanged(): void {
+		Outpost_Mock_Server::reset();
 		Outpost_Mock_Server::stub_from_fixture( 'notion/spotify-oembed-track.json' );
 
 		// Notion creds exist but should be ignored — Spotify is unauthenticated.
@@ -235,50 +197,69 @@ final class NotionShareTargetPreviewTest extends TestCase {
 		$this->assertSame( 'Sample Track', $extracted['p-name'] ?? null );
 	}
 
-	/**
-	 * SKIPPED — cluster #3 4th gotcha. Disconnected user falls through
-	 * to og_tags extractor which fetches www.notion.so directly. That
-	 * host is NOT in REWRITABLE_HOSTS, so the request escapes the
-	 * mock-server and hits the real internet. Migration requires
-	 * either expanding REWRITABLE_HOSTS or adding a per-test
-	 * http_request_host_is_external escape hatch with matching
-	 * WireMock stubs at the canonical-URL path.
-	 *
-	 * @test
-	 */
-	public function disconnected_user_falls_through_to_og_title(): void {
-		$this->markTestSkipped(
-			'Cluster #3 gotcha #4: REWRITABLE_HOSTS does not include www.notion.so. '
-			. 'Disconnected fallback-to-og_tags path needs rewriter expansion or '
-			. 'a test-time host_is_external escape hatch. Filed as follow-up.'
-		);
+	private function public_preview(): \WP_REST_Response {
+		$resolve = static fn() => array( '93.184.216.34' );
+		$reply   = function ( $pre, $args, $url ): array {
+			$this->requests[] = $url;
+			if ( self::NOTION_PAGE_URL === $url ) {
+				return array(
+					'headers'  => array( 'content-type' => 'text/html' ),
+					'body'     => '<html><head><meta property="og:title" content="Public page"></head></html>',
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+				);
+			}
+			return array(
+				'headers'  => array( 'content-type' => 'application/json' ),
+				'body'     => '{}',
+				'response' => array(
+					'code'    => 503,
+					'message' => 'Unavailable',
+				),
+			);
+		};
+		add_filter( 'outpost_resolve_host_ips', $resolve );
+		add_filter( 'pre_http_request', $reply, 0, 3 );
+		try {
+			return rest_get_server()->dispatch( $this->build_preview_request( self::NOTION_PAGE_URL ) );
+		} finally {
+			remove_filter( 'pre_http_request', $reply, 0 );
+			remove_filter( 'outpost_resolve_host_ips', $resolve );
+		}
 	}
 
-	/**
-	 * SKIPPED — same gotcha #4. Anonymous request also falls through
-	 * to the og_tags extractor on www.notion.so.
-	 *
-	 * @test
-	 */
-	public function anonymous_request_falls_through_to_og_title(): void {
-		$this->markTestSkipped(
-			'Cluster #3 gotcha #4: REWRITABLE_HOSTS does not include www.notion.so. '
-			. 'Anonymous fallback path shares the disconnected-user blocker.'
-		);
+	private function assert_public_preview( \WP_REST_Response $response ): void {
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'notion', $data['source_id'] );
+		$this->assertSame( 'Public page', $data['extracted']['p-name'] );
+		$this->assertSame( self::NOTION_PAGE_URL, $data['extracted']['u-bookmark-of'] );
+		$this->assertArrayNotHasKey( 'authenticated_source', $data );
+		$this->assertArrayNotHasKey( 'authenticated_status', $data );
 	}
 
-	/**
-	 * SKIPPED — same gotcha #4. Notion transport failure (api.notion.com
-	 * returns 5xx) is rewritable, but the resulting fall-through hits
-	 * the og_tags extractor at www.notion.so — which is NOT.
-	 *
-	 * @test
-	 */
-	public function notion_transport_failure_falls_through(): void {
-		$this->markTestSkipped(
-			'Cluster #3 gotcha #4: api.notion.com 5xx falls through to og_tags '
-			. 'extractor on www.notion.so, which is not rewritable. Same blocker '
-			. 'as the disconnected-user case.'
-		);
+	public function test_disconnected_user_falls_through_to_og_title(): void {
+		$response = $this->public_preview();
+		$this->assertSame( array( self::NOTION_PAGE_URL ), $this->requests );
+		$this->assert_public_preview( $response );
+	}
+
+	public function test_anonymous_request_is_refused_before_any_fetch(): void {
+		remove_filter( 'indieauth_response', array( self::class, 'outpost_pwa_response' ) );
+		remove_filter( 'indieauth_scopes', array( self::class, 'outpost_pwa_scopes' ) );
+		wp_set_current_user( 0 );
+		$response = $this->public_preview();
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
+		$this->assertSame( array(), $this->requests );
+	}
+
+	public function test_notion_transport_failure_falls_through(): void {
+		$this->assertTrue( Outpost_Credentials_Store::set( 'notion', array( 'access_token' => 'mock-access-token-g8b' ), $this->test_user_id ) );
+		$response = $this->public_preview();
+		$this->assertSame( array( 'https://api.notion.com/v1/pages/' . self::NOTION_PAGE_ID, self::NOTION_PAGE_URL ), $this->requests );
+		$this->assert_public_preview( $response );
 	}
 }

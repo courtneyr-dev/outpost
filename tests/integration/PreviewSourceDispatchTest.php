@@ -1,34 +1,8 @@
 <?php
 /**
- * Integration test stub for the F5 Preview-endpoint Source_Loader
- * dispatch.
+ * Preview REST dispatch with in-process HTTP responses.
  *
- * Skipped until wp-env (planned alongside RouteHandlerIntegrationTest)
- * is wired up. Documenting the assertions here so the future session
- * knows exactly what to flesh out.
- *
- * Investigation findings worth preserving here so they survive across
- * sessions:
- *
- *   1. The preview endpoint runs SSRF defenses BEFORE extractor
- *      dispatch — `wp_safe_remote_get` filters loopback + private
- *      IPs at the HTTP layer, regardless of which URL the
- *      extractor's `compute_fetch_url()` produced. An attacker who
- *      supplied `source_id=oembed-attacker` with a recipe pointing
- *      at `http://localhost/oembed?url={url}` still gets blocked.
- *
- *   2. The extractor's expected_content_types() narrows the response
- *      Content-Type allowlist when a source claims the URL. A
- *      Spotify-shaped URL routed through the oEmbed extractor
- *      gets `application/json` only; a generic-fallback URL stays
- *      on the legacy path's `text/html`/`application/xhtml+xml`.
- *
- *   3. Source_Unknown's extractor (og_tags) is stubbed in F5; its
- *      end-to-end use lands in F16. Until then, the legacy code path
- *      handles fallback so Reply mode keeps working — confirmed in
- *      `legacy_path_preserved_when_no_concrete_source_matches`.
- *
- * @package Outpost\Tests\Integration
+ * @package Outpost
  */
 
 declare(strict_types=1);
@@ -36,67 +10,125 @@ declare(strict_types=1);
 namespace Outpost\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use WP_REST_Request;
+use WP_REST_Response;
 
-/**
- * @coversNothing
- */
 final class PreviewSourceDispatchTest extends TestCase {
 
-	/**
-	 * @test
-	 */
-	public function legacy_path_preserved_when_no_concrete_source_matches(): void {
-		$this->markTestSkipped(
-			'wp-env setup pending. Steps for the future run: ' .
-			'POST /wp-json/outpost/v1/preview { url } with no source_id ' .
-			'and a URL no concrete Source_* claims. Assert the response ' .
-			'has the legacy { html, finalUrl, contentType } shape, NOT ' .
-			'the new { source_url, source_id, extracted, raw, warnings } ' .
-			'shape — until F16 lands the og_tags parser, Source_Unknown ' .
-			'falls through to the legacy code path so Reply mode keeps ' .
-			'working.'
+	private const ARTICLE = 'https://example.org/article';
+	private const TRACK   = 'https://open.spotify.com/track/0000000000000000000000';
+
+	private int $editor = 0;
+	private $previous_cookie;
+	private array $requests = array();
+
+	protected function setUp(): void {
+		parent::setUp();
+		$this->previous_cookie          = $GLOBALS['wp_rest_auth_cookie'] ?? null;
+		$GLOBALS['wp_rest_auth_cookie'] = false;
+		$id                             = wp_insert_user(
+			array(
+				'user_login' => uniqid( 'preview_editor_' ),
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'editor',
+			)
+		);
+		$this->assertIsInt( $id );
+		$this->editor = $id;
+		wp_set_current_user( $id );
+		add_filter( 'outpost_resolve_host_ips', array( $this, 'resolve' ), 10, 2 );
+		add_filter( 'pre_http_request', array( $this, 'reply' ), 0, 3 );
+	}
+
+	protected function tearDown(): void {
+		remove_filter( 'pre_http_request', array( $this, 'reply' ), 0 );
+		remove_filter( 'outpost_resolve_host_ips', array( $this, 'resolve' ) );
+		$GLOBALS['wp_rest_auth_cookie'] = $this->previous_cookie;
+		wp_set_current_user( 0 );
+		if ( $this->editor ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+			delete_transient( 'outpost_preview_rl_' . $this->editor );
+			wp_delete_user( $this->editor );
+		}
+		parent::tearDown();
+	}
+
+	public function resolve( array $ips, string $host ): array {
+		return in_array( $host, array( 'example.org', 'open.spotify.com' ), true ) ? array( '93.184.216.34' ) : array();
+	}
+
+	public function reply( $pre, array $args, string $url ): array {
+		$this->requests[] = $url;
+		$html             = self::ARTICLE === $url;
+		return array(
+			'headers'  => array( 'content-type' => $html ? 'text/html' : 'application/json' ),
+			'body'     => $html ? '<p>Sample article</p>' : '{"title":"Sample track","thumbnail_url":"https://example.org/photo.jpg"}',
+			'response' => array(
+				'code'    => 200,
+				'message' => 'OK',
+			),
 		);
 	}
 
-	/**
-	 * @test
-	 */
-	public function explicit_source_id_unknown_returns_501(): void {
-		$this->markTestSkipped(
-			'wp-env setup pending. Steps: POST /preview { url, source_id: ' .
-			'"unknown" }. Assert the response is WP_Error with code ' .
-			'`extractor_not_implemented` and HTTP status 501. The throw ' .
-			'is intentional and documented in CLAUDE.md F5; F16 makes ' .
-			'this case succeed.'
+	private function preview( string $url, ?string $id = null ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/outpost/v1/preview' );
+		$request->set_param( 'url', $url );
+		if ( null !== $id ) {
+			$request->set_param( 'source_id', $id );
+		}
+		return rest_get_server()->dispatch( $request );
+	}
+
+	public function test_legacy_path_preserved_when_no_concrete_source_matches(): void {
+		$response = $this->preview( self::ARTICLE );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( self::ARTICLE ), $this->requests );
+		$this->assertSame(
+			array(
+				'html'        => '<p>Sample article</p>',
+				'finalUrl'    => self::ARTICLE,
+				'contentType' => 'text/html',
+			),
+			$response->get_data()
 		);
 	}
 
-	/**
-	 * @test
-	 */
-	public function ssrf_blocked_when_extractor_recipe_points_at_localhost(): void {
-		$this->markTestSkipped(
-			'wp-env setup pending. Steps: register a fake source whose ' .
-			'oEmbed recipe endpoint is `http://localhost:8080/oembed?url={url}`. ' .
-			'POST /preview { url, source_id: "fake-evil" }. Assert the ' .
-			'response is WP_Error with code `fetch_failed` because ' .
-			'wp_safe_remote_get blocked the localhost target. The ' .
-			'pre-existing http_request_host_is_external filter chain ' .
-			'enforces this without F5 needing to add new defenses.'
-		);
+	public function test_explicit_unknown_uses_url_detection(): void {
+		$response = $this->preview( self::TRACK, 'unknown' );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'spotify', $response->get_data()['source_id'] );
+		$this->assertSame( array( 'https://open.spotify.com/oembed?url=' . rawurlencode( self::TRACK ) ), $this->requests );
 	}
 
-	/**
-	 * @test
-	 */
-	public function oembed_dispatch_returns_extracted_shape(): void {
-		$this->markTestSkipped(
-			'wp-env setup pending. Steps: register a fake source ' .
-			'claiming example.com with extractor=oembed and a stub ' .
-			'oEmbed endpoint reachable in the test env. POST /preview ' .
-			'{ url: "https://example.com/track/abc" }. Assert the ' .
-			'response shape is { source_url, source_id: "fake-source", ' .
-			'extracted: { p-name, u-photo, ... }, raw, warnings: [] }.'
-		);
+	public function test_local_recipe_target_is_refused_before_http(): void {
+		$local = static function ( array $caps, string $id ): array {
+			if ( 'spotify' === $id ) {
+				$caps['recipe']['endpoint'] = 'http://localhost/oembed?url={url}';
+			}
+			return $caps;
+		};
+		add_filter( 'outpost_source_capabilities', $local, 10, 2 );
+		try {
+			$response = $this->preview( self::TRACK, 'spotify' );
+			$this->assertSame( 502, $response->get_status() );
+			$this->assertSame( 'fetch_failed', $response->get_data()['code'] );
+			$this->assertSame( array(), $this->requests );
+		} finally {
+			remove_filter( 'outpost_source_capabilities', $local );
+		}
+	}
+
+	public function test_oembed_dispatch_returns_extracted_shape(): void {
+		$response = $this->preview( self::TRACK );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'https://open.spotify.com/oembed?url=' . rawurlencode( self::TRACK ) ), $this->requests );
+		$data = $response->get_data();
+		$this->assertSame( self::TRACK, $data['source_url'] );
+		$this->assertSame( 'spotify', $data['source_id'] );
+		$this->assertSame( 'Sample track', $data['raw']['title'] );
+		$this->assertSame( 'Sample track', $data['extracted']['p-name'] );
+		$this->assertSame( 'https://example.org/photo.jpg', $data['extracted']['u-photo'] );
+		$this->assertSame( self::TRACK, $data['extracted']['u-listen-of'] );
+		$this->assertSame( array(), $data['warnings'] );
 	}
 }
