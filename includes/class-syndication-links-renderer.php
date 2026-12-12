@@ -102,6 +102,9 @@ final class Outpost_Syndication_Links_Renderer {
 	 * @param int $post_id Post id.
 	 */
 	public static function render_for_post( int $post_id ): string {
+		if ( post_password_required( $post_id ) ) {
+			return '';
+		}
 		$links = Outpost_Manual_Share_Syndication_Writeback::get_links( $post_id );
 		if ( empty( $links ) ) {
 			return '';
@@ -117,6 +120,9 @@ final class Outpost_Syndication_Links_Renderer {
 	 * @param int $post_id Post id.
 	 */
 	public static function render_for_content( int $post_id ): string {
+		if ( post_password_required( $post_id ) ) {
+			return '';
+		}
 		$links   = Outpost_Manual_Share_Syndication_Writeback::get_links( $post_id );
 		$own     = self::own_entries( $links );
 		$entries = Outpost_Receipt_Renderer_Choice::content_entries( $post_id, $own );
