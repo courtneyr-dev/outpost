@@ -29,7 +29,7 @@ test.describe('accessibility scans @a11y', () => {
 
 	test('Preferences sheet (style source and theme controls)', async ({ page }, testInfo) => {
 		await signIn(page);
-		await page.getByRole('button', { name: 'Preferences' }).click();
+		await page.getByRole('button', { name: 'Preferences', exact: true }).click();
 		await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
 		await scanState(page, testInfo, 'preferences-sheet');
 	});
