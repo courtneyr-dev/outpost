@@ -81,6 +81,18 @@ final class WporgReviewGuardsTest extends TestCase {
 	 * the affected handlers read query values through the narrow helpers
 	 * instead of comparing or casting raw $_GET values.
 	 */
+	/** Check setup instructions against the platform and the distributed build inputs. */
+	public function test_review_setup_instructions(): void {
+		$root   = dirname( __DIR__, 2 );
+		$admin  = (string) file_get_contents( $root . '/includes/class-admin-page.php' );
+		$readme = (string) file_get_contents( $root . '/readme.txt' );
+		$this->assertStringContainsString( 'On supported Android browsers', $admin );
+		$this->assertStringContainsString( 'iPhone sharing requires a compatible Shortcut', $admin );
+		$this->assertMatchesRegularExpression( '/git checkout [a-f0-9]{40}/', $readme );
+		$this->assertStringNotContainsString( 'only the URL you pasted is sent', $readme );
+		$this->assertStringContainsString( 'site-wide', $readme );
+	}
+
 	/**
 	 * T10-S3-12 (F-16): the WordPress.org readme stays under 10,000 bytes and
 	 * keeps the header, the external-service disclosures, the source and build

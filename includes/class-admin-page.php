@@ -292,7 +292,7 @@ final class Outpost_Admin_Page {
 				<li>
 					<?php
 					echo esc_html__(
-						'On any web page, tap Share → Outpost. The composer opens with the page URL and title pre-filled.',
+						'On supported Android browsers, tap Share → Outpost to review the shared page. iPhone sharing requires a compatible Shortcut. Outpost has no published Shortcut installer yet.',
 						'outpost-mobile-publishing'
 					);
 					?>
