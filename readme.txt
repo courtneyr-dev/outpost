@@ -3,7 +3,7 @@
 Contributors:      courane01
 Tags:              indieweb, micropub, posse, pwa, syndication
 Tested up to:      7.2
-Stable tag:        1.1.0
+Stable tag:        1.1.1
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Requires at least: 6.5
@@ -18,7 +18,7 @@ Outpost is a mobile WordPress PWA at `/post`. It publishes notes, replies, photo
 
 * Modes: Post, Reply, Doing, Life, Photo (alt text required), and Recipe.
 * Installs to your home screen, keeps unsent text on the device, and queues posts made offline for the account that wrote them.
-* Accepts shares from Android's share sheet and an Apple Shortcut; shared content waits until you choose Use or Discard.
+* Accepts shares from Android's share sheet and compatible Apple Shortcuts; shared content waits until you choose Use or Discard.
 
 Documentation: [courtneyr-dev.github.io/outpost](https://courtneyr-dev.github.io/outpost/).
 
@@ -47,11 +47,11 @@ Not yet. The composer lives at `/post/` and calls `/wp-json/` from the root of y
 
 == External services ==
 
-Outpost publishes to your own site. It contacts a service below only for the feature named, and only when you use it. Recognizing a pasted link's host happens on your server and contacts nothing.
+Outpost publishes to your site. Your server recognizes link hosts locally. Fetching a preview contacts other sites.
 
-Syndication (only for chips you leave on; the post's URL or content is sent):
+Syndication sends the post’s URL or content to selected services. Telegraph works site-wide when enabled.
 
-* Telegraph: off unless the `outpost_telegraph_enabled` option is set; then each published post (never a password-protected one) goes to api.telegra.ph with its author name and URL, which makes a public copy; the first use creates a Telegraph account from your site's name and address and stores its token. [Terms](https://telegram.org/tos), [Privacy](https://telegram.org/privacy)
+* Telegraph: off unless the `outpost_telegraph_enabled` option is set; then api.telegra.ph receives the title, content, author name and URL for a public copy of eligible published posts. Password-protected posts and posts marked to skip Telegraph are excluded; the first use creates a Telegraph account from your site's name and address and stores its token. [Terms](https://telegram.org/tos), [Privacy](https://telegram.org/privacy)
 * Beehiiv (api.beehiiv.com): [Terms](https://www.beehiiv.com/tou), [Privacy](https://www.beehiiv.com/privacy)
 * Buttondown (api.buttondown.email): [Terms](https://buttondown.com/legal/terms), [Privacy](https://buttondown.com/legal/privacy)
 * Kit (api.convertkit.com; the broadcast's app.kit.com URL is saved on the post, never requested): [Terms](https://kit.com/terms), [Privacy](https://kit.com/privacy)
@@ -59,14 +59,14 @@ Syndication (only for chips you leave on; the post's URL or content is sent):
 
 Bridgy chips (brid.gy, bsky.brid.gy, fed.brid.gy) only add a syndication target to the post your site's Micropub endpoint receives; Outpost sends nothing to Bridgy. A webmention plugin on your site may notify Bridgy, as that plugin discloses.
 
-Previews (only the URL you pasted is sent):
+Previews and searches:
 
-* The page you link to, and any feed or oEmbed endpoint it advertises.
+* Previews fetch the linked page and may request its feed or send the URL to an oEmbed endpoint.
 * oEmbed for Vimeo ([Terms](https://vimeo.com/terms), [Privacy](https://vimeo.com/privacy)), YouTube ([Terms](https://www.youtube.com/t/terms), [Privacy](https://policies.google.com/privacy)), Spotify ([Terms](https://www.spotify.com/legal/end-user-agreement/), [Privacy](https://www.spotify.com/legal/privacy-policy/)), and SoundCloud ([Terms](https://soundcloud.com/terms-of-use), [Privacy](https://soundcloud.com/pages/privacy)).
 * Media lookups, through the Post Kinds companion: your search text goes to TMDB ([Terms](https://www.themoviedb.org/api-terms-of-use), [Privacy](https://www.themoviedb.org/privacy-policy)), Open Library ([Terms and privacy](https://archive.org/about/terms.php)), MusicBrainz and Cover Art Archive ([Terms](https://musicbrainz.org/doc/About/Data_License), [Privacy](https://metabrainz.org/privacy)), RAWG ([Terms](https://rawg.io/terms), [Privacy](https://rawg.io/privacy_policy)), BoardGameGeek ([Terms](https://boardgamegeek.com/terms), [Privacy](https://boardgamegeek.com/privacy)), or Foursquare ([Terms](https://foursquare.com/legal/terms), [Privacy](https://foursquare.com/legal/privacy)). Your browser loads cover images from those services' image hosts, which see your IP address.
 * Nominatim (nominatim.openstreetmap.org): your place search. [Usage policy](https://operations.osmfoundation.org/policies/nominatim/), [Privacy](https://wiki.osmfoundation.org/wiki/Privacy_Policy)
 
-Connected accounts (only after you connect one; an encrypted token is stored on your site and sent to that service when you connect, disconnect, fetch recent activity in the block editor, or preview a Notion page you cite):
+When you connect an account, your site encrypts its token and sends it to that service for recent activity or Notion previews. Disconnect removes local credentials and requests revocation only from Oura, Polar and WHOOP. Check access at each provider. WordPress data erasure doesn’t disconnect accounts.
 
 * Notion (api.notion.com): [Terms and privacy](https://www.notion.com/terms)
 * Oura (cloud.ouraring.com, api.ouraring.com): [Terms](https://ouraring.com/terms-and-conditions), [Privacy](https://ouraring.com/privacy-policy)
@@ -78,13 +78,13 @@ Connected accounts (only after you connect one; an encrypted token is stored on 
 Manual share (your site sends nothing; tapping a chip opens the service in your browser or app with the post's link and text, and for Pinterest its image URL):
 
 * Facebook ([Terms](https://www.facebook.com/terms.php), [Privacy](https://www.facebook.com/privacy/policy/)), X ([Terms](https://x.com/en/tos), [Privacy](https://x.com/en/privacy)), Threads ([Terms](https://help.instagram.com/769983657850450), [Privacy](https://help.instagram.com/515230437301944)), Pinterest ([Terms](https://policy.pinterest.com/en/terms-of-service), [Privacy](https://policy.pinterest.com/en/privacy-policy)), Reddit ([Terms](https://redditinc.com/policies/user-agreement), [Privacy](https://www.reddit.com/policies/privacy-policy)), LinkedIn ([Terms](https://www.linkedin.com/legal/user-agreement), [Privacy](https://www.linkedin.com/legal/privacy-policy)), Instagram ([Terms](https://help.instagram.com/581066165581870), [Privacy](https://privacycenter.instagram.com/policy)), TikTok ([Terms](https://www.tiktok.com/legal/page/row/terms-of-service/en), [Privacy](https://www.tiktok.com/legal/page/row/privacy-policy/en)), Flickr ([Terms](https://www.flickr.com/help/terms), [Privacy](https://www.flickr.com/help/privacy))
-* The iOS Shortcut installer links to www.icloud.com/shortcuts/ and opens only when you tap it. [Terms](https://www.apple.com/legal/internet-services/icloud/), [Privacy](https://www.apple.com/legal/privacy/)
+* The iOS bridge has no published installer yet. A future installer would open www.icloud.com/shortcuts/ only on request. [Terms](https://www.apple.com/legal/internet-services/icloud/), [Privacy](https://www.apple.com/legal/privacy/)
 
 Sign-in happens between your browser and your own site's IndieAuth endpoint; nothing goes to a third party.
 
 == Source Code ==
 
-Source, tests, and build tooling: [github.com/courtneyr-dev/outpost](https://github.com/courtneyr-dev/outpost). The composer (`build/pwa/`) is built from `pwa/src/` (TypeScript and Preact); the block-editor sidebar (`build/index.js`, `build/index.css`, `build/index-rtl.css`) from `src/`. Rebuild with Node 20.10 or newer: `npm install`, then `npm run build:all` (runs `npm run build:wp` and `npm run build`). Preact (MIT License, Copyright (c) 2015-present Jason Miller) is included; its license is in `THIRD-PARTY-LICENSES.txt`.
+Clone [Outpost](https://github.com/courtneyr-dev/outpost) with Git. Download ZIP omits build inputs. For 1.1.1 assets run `git checkout ce4a322062cf7f9c5c56a131380d1ef5309ab678`. Composer sources in `pwa/src/` build to `build/pwa/`. Sidebar sources in `src/` build to `build/index.js`, `build/index.css` and `build/index-rtl.css`. With Node 22.13+ and npm 10+, run `npm ci`, then `npm run build:all` (runs `npm run build:wp` and `npm run build`). Preact (MIT License, Copyright (c) 2015-present Jason Miller) is included; its license is in `THIRD-PARTY-LICENSES.txt`.
 
 == Screenshots ==
 
@@ -101,6 +101,9 @@ Source, tests, and build tooling: [github.com/courtneyr-dev/outpost](https://git
 Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett), the Micropub and IndieAuth plugins (David Shanske, Matthias Pfefferle), Bridgy (Ryan Barrett), and Preact (Jason Miller and contributors).
 
 == Changelog ==
+
+= 1.1.1 =
+* Fix ActivityPub galleries and draft loading. Clarify Telegraph sharing and build requirements.
 
 = 1.1.0 =
 * Added: Daymark Marks syndication receipt handling and choice settings.

@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Outpost Mobile Publishing 1.0.32\n"
+"Project-Id-Version: Outpost Mobile Publishing 1.1.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/outpost-mobile-publishing\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-07T04:13:02+00:00\n"
+"POT-Creation-Date: 2026-12-10T14:09:39+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: outpost-mobile-publishing\n"
@@ -710,7 +710,7 @@ msgid "tap the menu (⋮), then \"Install app\" or \"Add to Home screen.\""
 msgstr ""
 
 #: includes/class-admin-page.php:294
-msgid "On any web page, tap Share → Outpost. The composer opens with the page URL and title pre-filled."
+msgid "On supported Android browsers, tap Share → Outpost to review the shared page. iPhone sharing requires a compatible Shortcut. Outpost has no published Shortcut installer yet."
 msgstr ""
 
 #: includes/class-admin-page.php:302
@@ -843,32 +843,32 @@ msgstr ""
 msgid "bypass_contrast must be a list of token slugs."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:161
+#: includes/class-collection-endpoint.php:175
 msgid "Adding a game to the collection requires an authenticated user."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:213
+#: includes/class-collection-endpoint.php:227
 msgid "The request needs the client UUID made when you confirmed."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:222
+#: includes/class-collection-endpoint.php:236
 msgid "The game reference is missing or isn't valid JSON."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:231
+#: includes/class-collection-endpoint.php:245
 msgid "Player counts, age and play time must be whole numbers."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:269
-#: includes/class-collection-endpoint.php:306
+#: includes/class-collection-endpoint.php:285
+#: includes/class-collection-endpoint.php:322
 msgid "Post Kinds answered in a form Outpost doesn't recognize. Nothing was confirmed."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:293
+#: includes/class-collection-endpoint.php:309
 msgid "Adding games to the collection needs Post Kinds for IndieWeb 1.11 or later, active on this site."
 msgstr ""
 
-#: includes/class-collection-endpoint.php:340
+#: includes/class-collection-endpoint.php:356
 msgid "Post Kinds couldn't read this game's player counts and play time, so nothing was added."
 msgstr ""
 

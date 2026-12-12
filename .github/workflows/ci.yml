@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.2', '8.3', '8.4']
+        php: ['8.2', '8.3', '8.4', '8.5', '8.6']
     steps:
       - uses: actions/checkout@v7
 
@@ -85,7 +85,9 @@ jobs:
       - run: composer install --no-progress --prefer-dist --no-interaction
 
       - name: PHPUnit unit suite
-        run: composer test:unit
+        run: composer test:unit -- --log-junit=junit-unit.xml
+      - name: Verify all unit cases ran
+        run: python3 bin/check-phpunit.py unit
 
   test-js:
     name: TypeScript + Vitest + build smoke
@@ -105,12 +107,23 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Vitest unit suite
-        run: npm test
+        run: npm test -- --reporter=default --reporter=json --outputFile.json=vitest.json
 
       - name: Jest unit suite (block editor src/ and the Appearance guard)
         # src/ tests ran only by hand before: the sidebar slot fallback for
         # WordPress 6.5 and the unsaved-changes guard are covered here.
-        run: npm run test:wp:unit
+        run: npm run test:wp:unit -- --json --outputFile=jest.json
+
+      - name: Require every JavaScript case to pass
+        run: |
+          node <<'JS'
+          for (const [suite, minimum] of [['vitest', 1099], ['jest', 35]]) {
+            const report = require('./' + suite + '.json');
+            console.log(suite, report.numPassedTests, 'passed of', report.numTotalTests);
+            if (!(report.numPassedTests >= minimum && report.numPassedTests === report.numTotalTests)
+              || report.numPendingTests || report.numTodoTests) process.exitCode = 1;
+          }
+          JS
 
       - name: ESLint (composer PWA + block editor bundle)
         # Covers src/ as well as pwa/src/. src/ went unlinted for a long
@@ -224,20 +237,25 @@ jobs:
         run: npm run wp-env:start
 
       - name: Run integration suite
-        # The OUTPOST_TEST_MOCK_SERVER_URL constant is defined directly in
-        # wp-config.php via .wp-env.json's env.tests.config block — wp-env
-        # writes it on `wp-env start`, so by the time PHPUnit runs the
-        # constant is already in place. Avoids the env-var passthrough
-        # dance with `wp-env run --env`. 172.17.0.1 is the docker0 bridge
-        # gateway IP on Linux runners — the tests-cli container's view of
-        # the runner host where WireMock binds.
-        run: npm run test:integration
+        run: npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost -- composer test:integration -- --log-junit=junit-integration.xml
+      - name: Verify all integration cases ran
+        run: python3 bin/check-phpunit.py integration
 
       - name: Run the Daymark suite
         # Outpost's Daymark choices against real Daymark 0.23.0, with
         # stand-ins for the helper plugins Daymark manages. A skipped or
         # incomplete test fails the step.
-        run: npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost -- vendor/bin/phpunit -c tests/integration-daymark/phpunit.xml.dist --fail-on-skipped --fail-on-incomplete
+        run: npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost -- vendor/bin/phpunit -c tests/integration-daymark/phpunit.xml.dist --fail-on-skipped --fail-on-incomplete --log-junit=junit-daymark.xml
+
+      - name: Verify Daymark choices ran
+        run: |
+          python3 - <<'PYTHON'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('junit-daymark.xml').getroot().find('testsuite')
+          tests = len(list(suite.iter('testcase')))
+          print(f'{tests} Daymark cases')
+          raise SystemExit(0 if tests >= 22 and int(suite.attrib['skipped']) == 0 else 1)
+          PYTHON
 
       - name: wp-env logs (on failure)
         if: failure()
@@ -303,7 +321,7 @@ jobs:
       - name: Run the Daymark receipt suite
         run: >-
           npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost --
-          vendor/bin/phpunit -c phpunit-daymark-receipts.xml.dist --log-junit junit-daymark-receipts.xml
+          vendor/bin/phpunit -c phpunit-daymark-receipts.xml.dist --fail-on-skipped --fail-on-incomplete --log-junit junit-daymark-receipts.xml
 
       - name: Require the suite to have run its tests
         # PHPUnit 9 exits 0 when it collects no tests.
@@ -405,6 +423,8 @@ jobs:
 
       - name: PHPUnit unit suite
         run: composer test:unit -- --log-junit=junit-unit.xml
+      - name: Verify all unit cases ran
+        run: python3 bin/check-phpunit.py unit
 
       - name: Start WireMock sidecar
         working-directory: tests/mock-server
@@ -447,31 +467,8 @@ jobs:
         # PHPUnit. The plugin root is mounted, so the file lands in the checkout.
         run: npx wp-env run tests-cli --env-cwd=wp-content/plugins/outpost -- composer test:integration -- --log-junit=junit-integration.xml
 
-      - name: Both suites completed at least one test
-        # PHPUnit 9 exits 0 on an empty or all-skipped suite and has no
-        # --fail-on-empty-test-suite, so read the JUnit logs instead.
-        run: |
-          # shellcheck disable=SC2016 # the single-quoted script is PHP, not shell
-          php -r '
-            $failed = 0;
-            foreach ( array_slice( $argv, 1 ) as $file ) {
-              $xml = is_file( $file ) ? simplexml_load_file( $file ) : false;
-              if ( false === $xml ) {
-                echo "::error::$file is missing or not JUnit XML\n";
-                $failed++;
-                continue;
-              }
-              $all = count( $xml->xpath( "//testcase" ) );
-              $skipped = count( $xml->xpath( "//testcase[skipped]" ) );
-              $ran = $all - $skipped;
-              echo "$file: $all tests, $skipped skipped, $ran completed\n";
-              if ( $ran < 1 ) {
-                echo "::error::$file records no completed test\n";
-                $failed++;
-              }
-            }
-            exit( $failed ? 1 : 0 );
-          ' -- junit-unit.xml junit-integration.xml
+      - name: Verify all integration cases ran
+        run: python3 bin/check-phpunit.py integration
 
       - name: wp-env logs (on failure)
         if: failure()
@@ -528,7 +525,7 @@ jobs:
           {
             "plugins": [
               "https://downloads.wordpress.org/plugin/indieauth.zip",
-              "https://downloads.wordpress.org/plugin/micropub.zip",
+              "https://downloads.wordpress.org/plugin/micropub.2.5.4.zip",
               ".",
               "./tests/e2e/post-kinds-for-indieweb"
             ],
@@ -542,8 +539,16 @@ jobs:
       - name: Use pretty permalinks
         run: npx wp-env run cli -- wp rewrite structure '/%postname%/' --hard
 
-      - name: Run the game-flow specs
-        run: npx playwright test tests/e2e/game-flows
+      - name: Run every wp-env browser spec
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: browser.json
+        run: |
+          npx playwright test --forbid-only --reporter=list,json
+          node <<'JS'
+          const { stats } = require('./browser.json');
+          console.log(stats);
+          if (!(stats.expected >= 44) || stats.skipped || stats.unexpected || stats.flaky) process.exit(1);
+          JS
 
       - name: WordPress debug log (on failure)
         if: failure()

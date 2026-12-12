@@ -169,9 +169,7 @@ final class RecentDraftsEndpointTest extends TestCase {
 	 * inside its init actions. Returns whether this test registered it.
 	 */
 	private function register_core_content_query(): bool {
-		if ( ! class_exists( 'WP_Abilities_Content' ) ) {
-			$this->markTestSkipped( 'core/content-query ships with WordPress 7.2.' );
-		}
+		$this->assertTrue( class_exists( 'WP_Abilities_Content' ) );
 		if ( wp_has_ability( 'core/content-query' ) ) {
 			return false;
 		}
@@ -187,11 +185,26 @@ final class RecentDraftsEndpointTest extends TestCase {
 		return true;
 	}
 
+	private function prepare_query_path( bool &$use_ability ): bool {
+		if ( ! $use_ability ) {
+			wp_cache_flush();
+		}
+		if ( version_compare( get_bloginfo( 'version' ), '7.2', '<' ) ) {
+			$this->assertFalse( class_exists( 'WP_Abilities_Content' ) );
+			$use_ability = false;
+		}
+		if ( $use_ability ) {
+			return $this->register_core_content_query();
+		}
+		$this->assertFalse( function_exists( 'wp_has_ability' ) && wp_has_ability( 'core/content-query' ) );
+		return false;
+	}
+
 	/** @return array<string, array{0: bool}> */
 	public function query_paths(): array {
 		return array(
-			'core/content-query' => array( true ),
-			'WP_Query'           => array( false ),
+			'native core path' => array( true ),
+			'WP_Query after cache flush' => array( false ),
 		);
 	}
 
@@ -200,10 +213,7 @@ final class RecentDraftsEndpointTest extends TestCase {
 	 * @dataProvider query_paths
 	 */
 	public function pages_list_only_the_authors_own_drafts_without_counts( bool $use_ability ): void {
-		$registered = $use_ability && $this->register_core_content_query();
-		if ( ! $use_ability && function_exists( 'wp_has_ability' ) && wp_has_ability( 'core/content-query' ) ) {
-			$this->markTestSkipped( 'core/content-query is registered, so the WP_Query path cannot run here.' );
-		}
+		$registered = $this->prepare_query_path( $use_ability );
 		try {
 			$this->assert_author_only_pages( $use_ability );
 		} finally {
@@ -434,10 +444,7 @@ final class RecentDraftsEndpointTest extends TestCase {
 	 * @dataProvider query_paths
 	 */
 	public function drafts_saved_in_the_same_second_page_by_id( bool $use_ability ): void {
-		$registered = $use_ability && $this->register_core_content_query();
-		if ( ! $use_ability && function_exists( 'wp_has_ability' ) && wp_has_ability( 'core/content-query' ) ) {
-			$this->markTestSkipped( 'core/content-query is registered, so the WP_Query path cannot run here.' );
-		}
+		$registered = $this->prepare_query_path( $use_ability );
 		$tied_author         = $this->make_author( 'drafts_t_' );
 		$this->extra_users[] = $tied_author;
 		$date                = gmdate( 'Y-m-d H:i:s', time() - 3600 );

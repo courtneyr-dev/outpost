@@ -109,7 +109,7 @@ When a user shares a Notion URL into the Outpost composer, the preview endpoint 
 
 4. **Disconnected user (no Notion creds).** Preview falls through to the legacy og:title path. The composer can show a "Connect Notion for richer previews" hint based on the absence of `authenticated_source` in the response.
 
-5. **Anonymous request.** Same as disconnected — falls through.
+5. **Anonymous request.** The preview endpoint returns HTTP 401 before contacting Notion or loading the public page.
 
 6. **Any other Notion error** (`outpost_notion_unauthorized`, `_transport`, `_http`, `_parse`, `_invalid_url`). Falls through silently to og:title; the user can retry or proceed with the URL alone.
 
