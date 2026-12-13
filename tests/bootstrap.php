@@ -17,6 +17,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../vendor/autoload.php';
 
+if ( PHP_VERSION_ID >= 80600 ) {
+	require_once __DIR__ . '/_helpers/wp-mock-object-id.php';
+}
+
 if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', __DIR__ . '/stubs/wordpress/' );
 }

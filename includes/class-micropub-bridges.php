@@ -102,9 +102,51 @@ final class Outpost_Micropub_Bridges {
 	 */
 	public static function register(): void {
 		add_action( 'after_micropub', array( self::class, 'apply_bridges' ), 20, 2 );
+		add_filter( 'activitypub_attachment_ids', array( self::class, 'gallery_attachments' ), 9, 2 );
 		self::register_syndicate_chips();
 		add_filter( 'rest_request_after_callbacks', array( self::class, 'add_draft_edit_header' ), 20, 3 );
 		add_filter( 'rest_request_after_callbacks', array( self::class, 'add_post_id_header' ), 20, 3 );
+	}
+
+	/**
+	 * Micropub renders its gallery at display time, after ActivityPub reads
+	 * the raw post. Supply the selected images before it applies its limit.
+	 *
+	 * @param array<int, array<string, mixed>> $media ActivityPub attachment descriptors.
+	 * @param WP_Post                          $post Source post.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function gallery_attachments( array $media, WP_Post $post ): array {
+		$auth = get_post_meta( $post->ID, 'micropub_auth_response', true );
+		if ( ! is_array( $auth ) || ! Outpost_Client_Identity::is_outpost_client( $auth['client_id'] ?? null ) ) {
+			return $media;
+		}
+
+		$photos = get_post_meta( $post->ID, 'mf2_photo', true );
+		if ( ! is_array( $photos ) || empty( $photos ) ) {
+			return $media;
+		}
+
+		$images = array();
+		foreach ( get_attached_media( 'image', $post ) as $image ) {
+			if ( (int) $image->post_parent !== $post->ID || 'inherit' !== $image->post_status ) {
+				continue;
+			}
+			$url = wp_get_attachment_url( $image->ID );
+			if ( $url ) {
+				$images[ $url ] = $image->ID;
+			}
+		}
+
+		$seen = array_column( $media, 'id' );
+		foreach ( self::collect_photo_alt_pairs( array( 'photo' => $photos ) ) as $pair ) {
+			$id = $images[ $pair['url'] ] ?? null;
+			if ( $id && ! in_array( $id, $seen, true ) ) {
+				$media[] = array( 'id' => $id );
+				$seen[]  = $id;
+			}
+		}
+		return $media;
 	}
 
 	/**

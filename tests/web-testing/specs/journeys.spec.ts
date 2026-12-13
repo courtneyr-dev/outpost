@@ -158,7 +158,8 @@ test.describe('composer journeys @journey', () => {
 
 	test('the default start screen is saved to the site and opens on the next launch on another device', async ({ page, browser, baseURL }) => {
 		const s = await signIn(page);
-		await page.getByRole('button', { name: 'Preferences' }).click();
+		await expect(homeHeading(page)).toBeVisible();
+		await page.getByRole('button', { name: 'Preferences', exact: true }).click();
 		const sheet = page.getByRole('dialog', { name: 'Preferences' });
 		await sheet.getByRole('combobox', { name: 'Default start screen' }).selectOption({ label: 'Reply' });
 		// HOME / SET: stored as user meta outpost_start_screen with the tab id; "follows you to every device".
@@ -208,7 +209,7 @@ test.describe('composer journeys @journey', () => {
 		const s = await signIn(page);
 		const body = page.locator('body');
 		await page.getByRole('group', { name: 'Appearance' }).first().getByRole('radio', { name: 'Dark' }).check();
-		await page.getByRole('button', { name: 'Preferences' }).click();
+		await page.getByRole('button', { name: 'Preferences', exact: true }).click();
 		const sheet = page.getByRole('dialog', { name: 'Preferences' });
 		await sheet.getByRole('radio', { name: 'Use Site Theme' }).check();
 		// HOME/SET: style source and appearance are "two independent choices".

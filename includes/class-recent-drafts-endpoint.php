@@ -202,7 +202,10 @@ final class Outpost_Recent_Drafts_Endpoint {
 	private static function query_drafts( int $user_id, int $page ) {
 		// Core 7.2 ships core/content-query. Older Core keeps the WP_Query path,
 		// and wp_get_ability() on an unregistered name raises _doing_it_wrong().
-		$ability = function_exists( 'wp_has_ability' ) && wp_has_ability( 'core/content-query' ) ? wp_get_ability( 'core/content-query' ) : null;
+		$ability = null;
+		if ( function_exists( 'wp_get_ability' ) && function_exists( 'wp_has_ability' ) && wp_has_ability( 'core/content-query' ) ) {
+			$ability = wp_get_ability( 'core/content-query' );
+		}
 		if ( $ability ) {
 			// The ability takes no order input and sorts by date alone.
 			$order = static function ( WP_Query $query ): void {

@@ -43,8 +43,10 @@ final class DraftReviewHandoffTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
-		if ( ! function_exists( 'wp_insert_user' ) || ! defined( 'MICROPUB_NAMESPACE' ) ) {
-			$this->markTestSkipped( 'Needs the integration bootstrap with the Micropub plugin loaded.' );
+		require_once WP_PLUGIN_DIR . '/micropub/micropub.php';
+		$routes = rest_get_server()->get_routes();
+		if ( ! isset( $routes[ '/' . MICROPUB_NAMESPACE . '/endpoint' ] ) ) {
+			( new \Micropub\Rest\Endpoint_Controller() )->register_routes();
 		}
 		$this->reset_indieauth_fixture();
 		wp_set_current_user( 0 );

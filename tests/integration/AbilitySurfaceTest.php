@@ -31,7 +31,7 @@
  *   16-character fragment.
  *   Canary values are never printed; failures name the label only.
  *
- * Needs the Abilities API (WordPress 6.9 or later).
+ * Before WordPress 6.9, check callbacks directly and verify the REST routes are absent.
  *
  * @package Outpost
  */
@@ -164,9 +164,8 @@ final class AbilitySurfaceTest extends TestCase {
 		if ( ! function_exists( 'wp_insert_user' ) || ! class_exists( 'Outpost_Abilities' ) ) {
 			$this->markTestSkipped( 'Skipped under unit bootstrap.' );
 		}
-		if ( ! function_exists( 'wp_register_ability' ) || ! class_exists( 'WP_REST_Abilities_V1_Run_Controller' ) ) {
-			$this->markTestSkipped( 'The Abilities API needs WordPress 6.9 or later; this install has none.' );
-		}
+		$this->assertSame( $this->has_api(), function_exists( 'wp_register_ability' ) );
+		$this->assertSame( $this->has_api(), class_exists( 'WP_REST_Abilities_V1_Run_Controller' ) );
 
 		$this->save_options(
 			array_merge(
@@ -272,7 +271,26 @@ final class AbilitySurfaceTest extends TestCase {
 		return 'site';
 	}
 
+	private function has_api(): bool {
+		return version_compare( get_bloginfo( 'version' ), '6.9', '>=' );
+	}
+
+	private const CALLBACKS = array(
+		'outpost/capture-syndication'  => 'can_capture_syndication',
+		'outpost/get-composer-config'  => 'can_read_outpost',
+		'outpost/get-share-status'     => 'can_get_share_status',
+		'outpost/get-syndicate-targets' => 'can_read_outpost',
+		'outpost/manual-share'         => 'can_manual_share',
+	);
+
 	public function test_registered_abilities_match_the_snapshot(): void {
+		if ( ! $this->has_api() ) {
+			Outpost_Abilities::register_category();
+			Outpost_Abilities::register_abilities();
+			$this->assertFalse( function_exists( 'wp_get_abilities' ) );
+			$this->assertSame( array_keys( self::CALLBACKS ), array_keys( json_decode( (string) file_get_contents( self::SNAPSHOT ), true ) ) );
+			return;
+		}
 		$actual   = $this->surface();
 		$expected = json_decode( (string) file_get_contents( self::SNAPSHOT ), true );
 		$this->assertIsArray( $expected, 'The snapshot must be valid JSON.' );
@@ -298,7 +316,7 @@ final class AbilitySurfaceTest extends TestCase {
 			$rows[ explode( ' switch=', $row )[0] ][] = $row;
 		}
 		ksort( $rows );
-		$this->assertSame( array_keys( $this->outpost_abilities() ), array_keys( $rows ), 'Every registered outpost/ ability needs a MATRIX row, and every row a registered ability.' );
+		$this->assertSame( array_keys( $this->has_api() ? $this->outpost_abilities() : self::CALLBACKS ), array_keys( $rows ), 'Every registered outpost/ ability needs a MATRIX row, and every row a registered ability.' );
 		foreach ( array_keys( self::SWITCHES ) as $name ) {
 			$this->assertSame( array( "{$name} switch=off", "{$name} switch=on" ), $rows[ $name ], "{$name} needs a switched-off and a switched-on row." );
 		}
@@ -306,6 +324,13 @@ final class AbilitySurfaceTest extends TestCase {
 
 	public function test_rest_returns_the_same_schemas_and_metadata(): void {
 		wp_set_current_user( self::$users['administrator'] );
+		if ( ! $this->has_api() ) {
+			foreach ( array_keys( self::CALLBACKS ) as $name ) {
+				$response = rest_do_request( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/' . $name ) );
+				$this->assertSame( 'rest_no_route', $response->get_data()['code'] );
+			}
+			return;
+		}
 		foreach ( $this->surface() as $name => $entry ) {
 			$response = rest_do_request( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/' . $name ) );
 			$this->assertSame( 200, $response->get_status(), "GET {$name}" );
@@ -339,13 +364,17 @@ final class AbilitySurfaceTest extends TestCase {
 	 */
 	public function test_php_permission_matrix( string $row, string $role, string $status ): void {
 		$name    = $this->apply_row( $row );
-		$ability = wp_get_ability( $name );
-		$this->assertNotNull( $ability, "{$name} must be registered." );
 		wp_set_current_user( self::$users[ $role ] );
-
-		$input = $this->prepare( $ability, $this->php_input( $name, self::$posts[ $status ] ) );
-		$this->assertNotInstanceOf( WP_Error::class, $input, "{$row}: the matrix input must be schema-valid." );
-		$result = $ability->check_permissions( $input );
+		$input = $this->php_input( $name, self::$posts[ $status ] );
+		if ( $this->has_api() ) {
+			$ability = wp_get_ability( $name );
+			$this->assertNotNull( $ability, "{$name} must be registered." );
+			$input = $this->prepare( $ability, $input );
+			$this->assertNotInstanceOf( WP_Error::class, $input, "{$row}: the matrix input must be schema-valid." );
+			$result = $ability->check_permissions( $input );
+		} else {
+			$result = Outpost_Abilities::{self::CALLBACKS[ $name ]}( $input );
+		}
 
 		$this->assertSame( self::MATRIX[ $row ][ $role ][0], true === $result ? 'allow' : 'deny', "{$row} PHP for {$role} on a {$status} post" );
 		if ( str_ends_with( $row, 'switch=off' ) ) {
@@ -361,13 +390,19 @@ final class AbilitySurfaceTest extends TestCase {
 		$name     = $this->apply_row( $row );
 		$expected = self::MATRIX[ $row ][ $role ][1];
 		$post_id  = self::$posts[ $status ];
-		$write    = empty( wp_get_ability( $name )->get_meta_item( 'annotations' )['readonly'] );
+		$write    = $this->has_api() ? empty( wp_get_ability( $name )->get_meta_item( 'annotations' )['readonly'] ) : isset( self::SWITCHES[ $name ] );
 		wp_set_current_user( self::$users[ $role ] );
 		$meta_before = get_post_meta( $post_id );
 
 		// An allowed write runs as a dry run. A refused write asks for a real
 		// write, so a gate that lets it through changes the post.
 		$response = rest_do_request( $this->run_request( $name, $post_id, ! $write || 200 === $expected ) );
+		if ( ! $this->has_api() ) {
+			$this->assertSame( 404, $response->get_status() );
+			$this->assertSame( 'rest_no_route', $response->get_data()['code'] );
+			$this->assertSame( $meta_before, get_post_meta( $post_id ) );
+			return;
+		}
 		$this->assertSame( $expected, $response->get_status(), "{$row} REST for {$role} on a {$status} post" );
 		if ( $write && 200 === $expected ) {
 			$data = $this->rest_data( $response );
@@ -390,6 +425,19 @@ final class AbilitySurfaceTest extends TestCase {
 		$meta_before = get_post_meta( $post_id );
 
 		$outputs = array();
+		if ( ! $this->has_api() ) {
+			foreach ( self::ROLES as $role ) {
+				wp_set_current_user( self::$users[ $role ] );
+				foreach ( array_keys( self::CALLBACKS ) as $name ) {
+					$reply = $this->serve_http( 'GET', '/wp-abilities/v1/abilities/' . $name );
+					$this->assertSame( 404, $reply['status'] );
+					$outputs[] = $reply;
+				}
+			}
+			$this->assertGreaterThanOrEqual( 30, count( $this->canaries ) );
+			$this->assertSame( array(), $this->canary_hits( $outputs, $this->canaries ) );
+			return;
+		}
 		foreach ( $this->outpost_abilities() as $name => $ability ) {
 			$outputs[ "{$name} definition" ] = array(
 				$ability->get_label(),
@@ -596,9 +644,9 @@ final class AbilitySurfaceTest extends TestCase {
 	 */
 	private function run_request( string $name, int $post_id, bool $dry_run = true ): WP_REST_Request {
 		$route   = '/wp-abilities/v1/abilities/' . $name . '/run';
-		$ability = wp_get_ability( $name );
 		$input   = $this->php_input( $name, $post_id, $dry_run );
-		if ( ! empty( $ability->get_meta_item( 'annotations' )['readonly'] ) ) {
+		$readonly = $this->has_api() ? ! empty( wp_get_ability( $name )->get_meta_item( 'annotations' )['readonly'] ) : ! isset( self::SWITCHES[ $name ] );
+		if ( $readonly ) {
 			$request = new WP_REST_Request( 'GET', $route );
 			if ( array() !== $input ) {
 				$request->set_query_params( array( 'input' => array_map( 'strval', $input ) ) );

@@ -22,8 +22,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, mkdtempSync, renameSync, existsSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL( '..', import.meta.url ).pathname.replace( /\/$/, '' );
+const root = fileURLToPath( new URL( '..', import.meta.url ) );
 
 /** Read a header field out of the main plugin file. */
 const header = ( field ) => {

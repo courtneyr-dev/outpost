@@ -37,6 +37,7 @@ final class PWAShellTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		WP_Mock::setUp();
+		WP_Mock::userFunction( 'nocache_headers' )->andReturnNull();
 		// Workaround for WP_Mock 1.x: Filter::$filtersWithAnyArgs is static and
 		// leaks across tests. A prior test that called ->withAnyArgs() will
 		// poison every subsequent apply_filters() call for that filter name —

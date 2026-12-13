@@ -56,12 +56,13 @@ final class Outpost_Source_Notion extends Outpost_Source_Base {
 			'mode'             => 'bookmark',
 			'mode_options'     => null,
 			'mode_default'     => null,
-			'extractor'        => 'api_json',
+			'extractor'        => 'og_tags',
 			'recipe'           => array(
 				'fetch_url' => '@source_url',
 			),
 			'mapping'          => array(
 				'@source_url' => 'u-bookmark-of',
+				'og:title'    => 'p-name',
 			),
 			'h_entry_property' => 'u-bookmark-of',
 			'auth_required'    => true,
