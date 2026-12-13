@@ -225,6 +225,36 @@ final class ReceiptRendererTest extends WP_UnitTestCase {
 	 *
 	 * @param string $choice Renderer choice.
 	 */
+	public function test_receipts_follow_password_access( string $choice ): void {
+		$password = wp_generate_password( 16, false );
+		$post_id  = $this->make_post( array( 'post_password' => $password ) );
+		$this->choose( $choice );
+		wp_set_current_user( 0 );
+		$locked = $this->render_single( $post_id );
+		$this->assertStringContainsString( 'name="post_password"', $locked['html'] );
+		$this->assertSame( array(), $locked['keys'] );
+		$this->assertSame( array(), Outpost_Receipt_Renderer_Choice::add_outpost_copies( array(), $post_id ) );
+
+		require_once ABSPATH . WPINC . '/class-phpass.php';
+		$cookie = 'wp-postpass_' . COOKIEHASH;
+		try {
+			$_COOKIE[ $cookie ] = ( new \PasswordHash( 8, true ) )->HashPassword( $password );
+			$this->assertFalse( post_password_required( $post_id ) );
+			$open = $this->render_single( $post_id );
+			$this->assertArrayHasKey( self::INSTAGRAM, $open['keys'] );
+			$this->assertArrayHasKey( self::TOOT, $open['keys'] );
+			$this->assertSame( self::OUTPOST_LINKS, get_post_meta( $post_id, 'outpost_syndication_links', true ) );
+		} finally {
+			unset( $_COOKIE[ $cookie ] );
+		}
+		$this->assertSame( array(), $this->render_single( $post_id )['keys'] );
+	}
+
+	/**
+	 * @dataProvider choices
+	 *
+	 * @param string $choice Renderer choice.
+	 */
 	public function test_private_post_hides_every_link_from_visitors_and_keeps_outposts_for_its_author( string $choice ): void {
 		$post_id = $this->make_post( array( 'post_status' => 'private' ) );
 		$this->choose( $choice );
