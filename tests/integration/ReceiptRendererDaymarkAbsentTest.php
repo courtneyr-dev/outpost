@@ -125,6 +125,20 @@ final class ReceiptRendererDaymarkAbsentTest extends TestCase {
 		$this->assertSame( self::LINKS, get_post_meta( $this->post_id, 'outpost_syndication_links', true ), 'Stored links are unchanged.' );
 	}
 
+	public function test_password_form_and_excerpt_omit_receipts(): void {
+		wp_update_post(
+			array(
+				'ID'            => $this->post_id,
+				'post_password' => wp_generate_password( 16, false ),
+			)
+		);
+		$GLOBALS['post'] = get_post( $this->post_id );
+		$this->assertTrue( post_password_required( $this->post_id ) );
+		$this->assertSame( 0, $this->count_anchors( apply_filters( 'the_content', get_the_content() ) ) );
+		$this->assertSame( 0, $this->count_anchors( apply_filters( 'the_excerpt', get_the_excerpt() ) ) );
+		$this->assertSame( self::LINKS, get_post_meta( $this->post_id, 'outpost_syndication_links', true ) );
+	}
+
 	public function test_unknown_stored_choice_reads_as_separate(): void {
 		$this->store_choice( 'everyone' );
 		$this->assertSame( 'separate', Outpost_Receipt_Renderer_Choice::mode() );

@@ -3,7 +3,7 @@
 Contributors:      courane01
 Tags:              indieweb, micropub, posse, pwa, syndication
 Tested up to:      7.2
-Stable tag:        1.1.1
+Stable tag:        1.1.2
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Requires at least: 6.5
@@ -84,7 +84,7 @@ Sign-in happens between your browser and your own site's IndieAuth endpoint; not
 
 == Source Code ==
 
-Clone [Outpost](https://github.com/courtneyr-dev/outpost) with Git. Download ZIP omits build inputs. For 1.1.1 assets run `git checkout ce4a322062cf7f9c5c56a131380d1ef5309ab678`. Composer sources in `pwa/src/` build to `build/pwa/`. Sidebar sources in `src/` build to `build/index.js`, `build/index.css` and `build/index-rtl.css`. With Node 22.13+ and npm 10+, run `npm ci`, then `npm run build:all` (runs `npm run build:wp` and `npm run build`). Preact (MIT License, Copyright (c) 2015-present Jason Miller) is included; its license is in `THIRD-PARTY-LICENSES.txt`.
+Clone [Outpost](https://github.com/courtneyr-dev/outpost) with Git. Download ZIP omits build inputs. For 1.1.2 assets run `git checkout ce4a322062cf7f9c5c56a131380d1ef5309ab678`. Composer sources in `pwa/src/` build to `build/pwa/`. Sidebar sources in `src/` build to `build/index.js`, `build/index.css` and `build/index-rtl.css`. With Node 22.13+ and npm 10+, run `npm ci`, then `npm run build:all` (runs `npm run build:wp` and `npm run build`). Preact (MIT License, Copyright (c) 2015-present Jason Miller) is included; its license is in `THIRD-PARTY-LICENSES.txt`.
 
 == Screenshots ==
 
@@ -102,8 +102,8 @@ Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett),
 
 == Changelog ==
 
-= 1.1.1 =
-* Fix ActivityPub galleries and draft loading. Clarify Telegraph sharing and build requirements.
+= 1.1.2 =
+* Respect post passwords on copy links. Fix ActivityPub galleries and draft loading. Clarify sharing and builds.
 
 = 1.1.0 =
 * Added: Daymark Marks syndication receipt handling and choice settings.

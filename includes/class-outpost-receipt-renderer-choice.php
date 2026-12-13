@@ -103,7 +103,7 @@ final class Outpost_Receipt_Renderer_Choice {
 	}
 
 	/**
-	 * Take Daymark's line off `the_content` under the `outpost` choice
+	 * Suppress Daymark's line while the password form is shown, or under the `outpost` choice
 	 * when Outpost prints its list in this call, and put it back
 	 * otherwise. Runs on every `the_content` call, so a changed choice
 	 * applies to the next call.
@@ -112,7 +112,9 @@ final class Outpost_Receipt_Renderer_Choice {
 	 * @return mixed
 	 */
 	public static function sync_daymark_line( $content ) {
-		if ( self::OUTPOST === self::mode() && self::outpost_prints( (int) get_the_ID() ) ) {
+		$post_id = (int) get_the_ID();
+		$locked  = $post_id > 0 && self::daymark_prints_here( $post_id ) && post_password_required( $post_id );
+		if ( $locked || ( self::OUTPOST === self::mode() && self::outpost_prints( $post_id ) ) ) {
 			// Look every time: something may have put Daymark's line back.
 			$found = self::daymark_callback();
 			if ( null !== $found && $found[1] > self::YIELD_PRIORITY ) {
@@ -184,6 +186,8 @@ final class Outpost_Receipt_Renderer_Choice {
 		if (
 			! is_array( $copies )
 			|| self::DAYMARK !== self::mode()
+			|| (int) $post_id <= 0
+			|| post_password_required( (int) $post_id )
 			|| ! class_exists( 'Daymark_Syndication_Links', false )
 			|| Daymark_Syndication_Links::syndication_links_plugin_active()
 		) {

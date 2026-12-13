@@ -29,6 +29,7 @@ final class SyndicationLinksRendererTest extends \WP_Mock\Tools\TestCase {
 		$prop = $ref->getProperty( 'filtersWithAnyArgs' );
 		$prop->setValue( null, array() );
 
+		WP_Mock::userFunction( 'post_password_required' )->andReturn( false );
 		WP_Mock::userFunction( 'esc_url' )->andReturnUsing( static fn ( string $u ): string => $u );
 		WP_Mock::userFunction( 'esc_html' )->andReturnUsing( static fn ( string $s ): string => $s );
 		WP_Mock::userFunction( 'esc_url_raw' )->andReturnUsing( static fn ( string $u ): string => $u );
