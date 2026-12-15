@@ -826,6 +826,7 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 				composerConfig={cfg}
 				mediaLookupEnv={lookup_env()}
 				playSessionEnv={session_env()}
+				collectionEnv={{ fetch: fake_site().fetch }}
 			/>,
 			root,
 		);
@@ -1198,6 +1199,7 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 					composerConfig={config()}
 					mediaLookupEnv={late_lookup_env()}
 					playSessionEnv={session_env()}
+					collectionEnv={{ fetch: fake_site().fetch }}
 				/>,
 				root,
 			);
@@ -1332,6 +1334,7 @@ describe('ListenMode play composer (OUT-PLAY)', () => {
 				composerConfig={config()}
 				mediaLookupEnv={covered_lookup}
 				playSessionEnv={session_env()}
+				collectionEnv={{ fetch: fake_site().fetch }}
 			/>,
 			root,
 		);
