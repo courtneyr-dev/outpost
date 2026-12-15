@@ -1,6 +1,6 @@
 ---
 title: Privacy and data
-description: "What Outpost 1.1.2 stores on your site and device, which services it contacts and what uninstalling removes."
+description: "What Outpost 1.1.3 stores on your site and device, which services it contacts and what uninstalling removes."
 ---
 
 Outpost stores posts and connected accounts on your WordPress site. Your browser keeps drafts and queued posts on your device. Deleting the plugin leaves published posts and copies on external services in place.
@@ -41,11 +41,11 @@ Attached to individual posts as they're published or syndicated:
 
 In **OAuth Connections**, disconnect each account you no longer use. Outpost removes your local credentials. It also asks Oura, Polar and WHOOP to revoke access. If that request fails, local removal still proceeds. For Notion, Ride With GPS and Ravelry, disconnecting only removes local credentials. Check the connected apps in each provider’s account settings and revoke any remaining access there.
 
-WordPress’s **Export Personal Data** and **Erase Personal Data** tools don’t disconnect your Outpost accounts. Outpost 1.1.2 doesn’t add a personal data exporter or eraser. Review posts, service connections and device storage separately.
+WordPress’s **Export Personal Data** and **Erase Personal Data** tools don’t disconnect your Outpost accounts. Outpost 1.1.3 doesn’t add a personal data exporter or eraser. Review posts, service connections and device storage separately.
 
 ## What uninstalling removes
 
-When you delete Outpost from the Plugins screen, its uninstaller runs on each site in the network or on your single site. Outpost 1.1.2 removes the following data.
+When you delete Outpost from the Plugins screen, its uninstaller runs on each site in the network or on your single site. Outpost 1.1.3 removes the following data.
 
 - Outpost options, including `outpost_appearance_schema`.
 - Outpost user settings, including `outpost_appearance_source`, the start screen and saved service credentials.
