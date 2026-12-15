@@ -85,7 +85,6 @@ Install the composer like an app. After your first post, Outpost offers the Add 
 
 ## Screenshots still needed
 
-
 - **The composer's paste-URL form.** This one is blocked on code, not tooling. `SyndicationCaptureForm` is built and tested and is used inside `SyndicationDetailView` and `PendingSyndicationsPanel`, but the composer mounts neither, so the form doesn't render in the running app. The pending-syndication reminder above links to the composer, but the form isn't there yet. The row below is its specification for when it is (a phone-sized viewport, as with the other composer captures).
 
 | Filename | Screen and state | What to highlight | Alt text | Caption |
