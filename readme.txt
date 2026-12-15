@@ -10,17 +10,17 @@ Requires at least: 6.5
 Requires PHP:      8.2
 Requires Plugins:  indieauth, micropub
 
-Post notes, replies, photos, and life-tracking entries to your WordPress site from your phone, with one-tap POSSE syndication.
+Publish WordPress posts, replies and photos from your phone. Queue posts offline and share links from other apps with IndieAuth and Micropub.
 
 == Description ==
 
-Outpost is a mobile WordPress PWA at `/post`. It publishes notes, replies, photos, recipes, and life-tracking entries through Micropub; syndication chips use the site's configured destinations.
+Publish from the /post/ web app on your WordPress site with IndieAuth and Micropub. Syndicate to selected services (POSSE).
 
 * Modes: Post, Reply, Doing, Life, Photo (alt text required), and Recipe.
-* Installs to your home screen, keeps unsent text on the device, and queues posts made offline for the account that wrote them.
-* Accepts shares from Android's share sheet and compatible Apple Shortcuts; shared content waits until you choose Use or Discard.
+* Install the PWA on your home screen. Drafts and offline posts stay on your device for your account.
+* Review Android and Apple Shortcut shares before choosing Use or Discard.
 
-Documentation: [courtneyr-dev.github.io/outpost](https://courtneyr-dev.github.io/outpost/).
+[Outpost guide](https://courtneyr-dev.github.io/outpost/).
 
 = Abilities =
 
@@ -29,11 +29,11 @@ Documentation: [courtneyr-dev.github.io/outpost](https://courtneyr-dev.github.io
 
 == Installation ==
 
-1. Install and activate the IndieAuth and Micropub plugins (WordPress asks for them).
-2. Install and activate Outpost.
-3. Open `yoursite.com/post` on your phone, sign in with your site address, and add it to your home screen.
+1. Activate IndieAuth and Micropub.
+2. Activate Outpost.
+3. Visit /post/ on your phone, sign in with your site address and add it to your home screen.
 
-Optional companions: Post Kinds for IndieWeb (more post kinds and media lookups), Syndication Links, Post Formats for Block Themes, Link Extension for XFN, and Yoast SEO.
+Optional integrations include Post Kinds for IndieWeb, Syndication Links, Post Formats for Block Themes, Link Extension for XFN and Yoast SEO.
 
 == Frequently Asked Questions ==
 
@@ -49,13 +49,13 @@ Not yet. The composer lives at `/post/` and calls `/wp-json/` from the root of y
 
 Outpost publishes to your site. Your server recognizes link hosts locally. Fetching a preview contacts other sites.
 
-Syndication sends the post’s URL or content to selected services. Telegraph works site-wide when enabled.
+Beehiiv, Buttondown, Kit and write.as are off by default. For each service, enable it and supply credentials. A developer must also set `_outpost_posse_targets` on the post before publication. The composer has no selector for these four services. When an eligible post becomes public, WordPress schedules delivery through WP-Cron. Password-protected posts are excluded. Telegraph has a separate site-wide switch.
 
 * Telegraph: off unless the `outpost_telegraph_enabled` option is set; then api.telegra.ph receives the title, content, author name and URL for a public copy of eligible published posts. Password-protected posts and posts marked to skip Telegraph are excluded; the first use creates a Telegraph account from your site's name and address and stores its token. [Terms](https://telegram.org/tos), [Privacy](https://telegram.org/privacy)
-* Beehiiv (api.beehiiv.com): [Terms](https://www.beehiiv.com/tou), [Privacy](https://www.beehiiv.com/privacy)
-* Buttondown (api.buttondown.email): [Terms](https://buttondown.com/legal/terms), [Privacy](https://buttondown.com/legal/privacy)
-* Kit (api.convertkit.com; the broadcast's app.kit.com URL is saved on the post, never requested): [Terms](https://kit.com/terms), [Privacy](https://kit.com/privacy)
-* write.as: [Guidelines](https://write.as/guidelines), [Privacy](https://write.as/privacy)
+* Beehiiv (api.beehiiv.com) receives your API key, publication ID, subject and HTML with a link to the original post. Outpost requests confirmed status. [Terms](https://www.beehiiv.com/tou), [Privacy](https://www.beehiiv.com/privacy)
+* Buttondown (api.buttondown.email) receives your API key, subject, Markdown body and original URL. Outpost requests delivery by default. Select “Send as draft for manual review” to create a draft instead. [Terms](https://buttondown.com/legal/terms), [Privacy](https://buttondown.com/legal/privacy)
+* Kit (api.convertkit.com) receives your v3 API secret, subject, HTML and original URL to create a broadcast draft. Outpost saves the app.kit.com broadcast URL on the post without fetching it. [Terms](https://kit.com/terms), [Privacy](https://kit.com/privacy)
+* write.as receives your API token, title and Markdown with the original URL. Add a collection alias to publish to that blog or leave it blank for a standalone post. [Guidelines](https://write.as/guidelines), [Privacy](https://write.as/privacy)
 
 Bridgy chips (brid.gy, bsky.brid.gy, fed.brid.gy) only add a syndication target to the post your site's Micropub endpoint receives; Outpost sends nothing to Bridgy. A webmention plugin on your site may notify Bridgy, as that plugin discloses.
 
@@ -88,13 +88,15 @@ Clone [Outpost](https://github.com/courtneyr-dev/outpost) with Git. Download ZIP
 
 == Screenshots ==
 
-1. Signing in to the composer at /post on a phone.
-2. The Outpost admin page with bookmarklets and install steps.
-3. OAuth Connections for life-tracking accounts.
-4. Appearance settings.
-5. The iOS Shortcut Bridge settings.
-6. Note mode with syndication chips.
-7. The offline queue.
+1. Phone sign-in
+2. Admin setup
+3. OAuth connections
+4. Appearance and style source
+5. iOS Shortcut Bridge
+6. Note and syndication options
+7. Offline queue
+8. Reply and target URL
+9. Photo and alt text
 
 == Credits ==
 
@@ -105,19 +107,4 @@ Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett),
 = 1.1.2 =
 * Respect post passwords on copy links. Fix ActivityPub galleries and draft loading. Clarify sharing and builds.
 
-= 1.1.0 =
-* Added: Daymark Marks syndication receipt handling and choice settings.
-* Added: Games Collector game lookup, play/collection logging, and share-picker support (including Review posts).
-* Fixed: Hardened external URL validation and PWA empty-state guards.
-* Tested with WordPress 7.2.
-
-= 1.0.30 =
-* Fixed: "More options" opens only in the composer mode on screen, so Home scrolls on a phone again.
-* Fixed: text typed just before a reload or switching apps stays in the draft.
-
-Earlier versions: CHANGELOG.md in the source repository.
-
-== Upgrade Notice ==
-
-= 1.1.0 =
-Adds Daymark interoperability, Games Collector play and collection logging, hardened URL validation, and WordPress 7.2 support.
+[Earlier releases](https://github.com/courtneyr-dev/outpost/blob/main/CHANGELOG.md)

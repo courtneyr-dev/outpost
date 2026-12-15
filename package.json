@@ -86,7 +86,7 @@
     "@wordpress/i18n": "^7.3.0",
     "@wordpress/icons": "^10.21.0",
     "@wordpress/plugins": "^7.45.0",
-    "@wordpress/scripts": "^32.1.0",
+    "@wordpress/scripts": "35.0.0",
     "ajv": "^8.20.0",
     "eslint": "^9.13.0",
     "eslint-plugin-react": "^7.37.5",
@@ -130,6 +130,19 @@
   },
   "overrides": {
     "qs": "6.16.1",
-    "isomorphic-git": "1.38.6"
+    "esbuild": "0.28.2",
+    "css-what": "8.1.0",
+    "glob": "14.0.6",
+    "minimatch@>=7": "11.0.8",
+    "websocket-driver": "0.8.3",
+    "npm-packlist": {
+      "glob": "file:../../bin/packlist-glob"
+    },
+    "ws@>=8 <8.23.0": "8.23.2",
+    "linkify-it@<5.0.1": "5.0.1",
+    "@babel/runtime@<7.26.10": "7.26.10",
+    "markdownlint-cli": {
+      "minimatch": "3.1.5"
+    }
   }
 }

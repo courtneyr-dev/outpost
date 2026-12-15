@@ -50,7 +50,7 @@ What each kind of share becomes:
 
 iOS Safari doesn't support the Web Share Target API, so a web app can't join the share sheet by itself. Build a small Shortcut instead. It needs no token and opens the composer so you can review before posting.
 
-The **Settings → Outpost iOS Shortcut** page in wp-admin is meant to offer a ready-made Shortcut that posts without opening the composer. In 1.0.24 its link isn't published yet, so use these steps.
+The **Settings → Outpost iOS Shortcut** page in wp-admin is meant to offer a ready-made Shortcut that posts without opening the composer. In 1.1.2 its link isn't published yet, so use these steps.
 
 1. Open the **Shortcuts** app and tap **+** to make a new Shortcut.
 2. The first action reads *Receive … from Nowhere*. Tap **Nowhere** and choose **Share Sheet** — that's what makes the shortcut appear when you share. Then tap the types (it starts as *Images and 18 more*), clear them, and pick **URLs** and **Text**. (On older iOS this is the **Show in Share Sheet** toggle under the ⓘ details instead.)
@@ -161,7 +161,7 @@ Just post — if the network is down, the draft queues on your device and Outpos
 3. Back in WordPress, the provider shows as connected.
 4. In the block editor, open the **Outpost** sidebar and choose **Add from connected platforms** to pull a recent workout, sleep session, or recovery into the post. Oura, WHOOP, and Polar Flow feed this picker; Ravelry and Ride With GPS connect but aren't used by any feature yet. The phone composer doesn't have the picker.
 
-If the picker stops listing items from a service, disconnect and reconnect it: tokens aren't refreshed automatically in 1.0.24.
+If the picker stops listing items from a service, disconnect and reconnect it: tokens aren't refreshed automatically in 1.1.2.
 
 ## Troubleshoot a post that didn't appear
 

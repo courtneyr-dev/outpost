@@ -89,7 +89,7 @@ Symptoms, likely causes, and fixes for the problems Outpost users actually hit, 
 
 **Symptom:** the block editor's **Add from connected platforms** picker used to list your Oura, WHOOP, or Polar Flow items and now lists none.
 
-**Cause:** the service's access token expired. Outpost 1.0.24 doesn't refresh tokens automatically.
+**Cause:** the service's access token expired. Outpost 1.1.2 doesn't refresh tokens automatically.
 
 **Fix:** go to wp-admin → Outpost → **OAuth Connections**, select **Disconnect** next to the service, then **Connect** and approve access again.
 
@@ -97,7 +97,7 @@ Symptoms, likely causes, and fixes for the problems Outpost users actually hit, 
 
 **Symptom:** wp-admin → Settings → Outpost iOS Shortcut reads "iCloud Shortcut link is not yet published. Check back after the next plugin release."
 
-**Cause:** the ready-made Shortcut isn't available in 1.0.24.
+**Cause:** the ready-made Shortcut isn't available in 1.1.2.
 
 **Fix:** build the Shortcut yourself in about two minutes with [Share to Outpost from your phone](/outpost/common-tasks/#iphone-and-ipad). It opens the composer and needs no token.
 

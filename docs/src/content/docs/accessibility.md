@@ -1,9 +1,9 @@
 ---
 title: Accessibility
-description: "Where Outpost's accessibility work stands in version 1.0.24: what the code and changelog record as fixed, and what still needs testing. Evidence, not a conformance claim."
+description: "Keyboard controls, accessibility checks and remaining device tests for Outpost 1.1.1."
 ---
 
-Where Outpost's accessibility work stands in version 1.0.24: what the code and the changelog record as done, and what still needs testing. This page describes evidence, not compliance. Outpost doesn't claim WCAG conformance, and neither do these docs.
+In Outpost 1.1.1, you can use the keyboard to switch composer modes and return to Home. Outpost targets WCAG 2.2 Level AA. The tests below cover specific interactions. Outpost makes no claim of conformance.
 
 ## The surfaces that matter
 
@@ -16,11 +16,11 @@ Where Outpost's accessibility work stands in version 1.0.24: what the code and t
 
 The target is WCAG 2.2 Level AA. These come from the code and from the accessibility entries in the [changelog](https://github.com/courtneyr-dev/outpost/blob/main/CHANGELOG.md), including the 1.0.22 WCAG 2.2 AA source review:
 
-- **Structure:** a single `h1` ("Outpost composer"), a tab list built to the WAI-ARIA tabs pattern with arrow-key navigation, and a page title that names the active tab, such as "Reply – Outpost".
+- **Structure.** The composer has one main heading and a group of buttons named “Composer modes.” Press Tab to move between buttons and Enter or Space to choose a mode. The page title names the current mode, such as “Reply – Outpost.”
 - **Native controls:** buttons, links, and radio buttons, not click-handling `div` elements. Choices in Preferences are native radio groups and a native select. Home's cards are native buttons.
 - **Focus:** a visible focus ring with at least 3:1 contrast in every scheme. Drawers keep focus inside while open, and a closed drawer is inert (1.0.24).
 - **Touch targets:** at least 44px. Style and type choices are at least 44px tiles: Post's five styles are icon-and-label tiles, and Reply's and Doing's long type lists are tiles that wrap so every type stays visible (1.0.25). Home's cards and the "← Home" link are native buttons at least 44px tall.
-- **Status messages:** each tab's status and error regions stay mounted and only their text changes, so VoiceOver on iOS announces them. Urgent errors use `role="alert"`; routine notices use `role="status"`.
+- **Status messages.** Each mode keeps its message regions in the page and updates their text. Urgent errors use `role="alert"`. Routine notices use `role="status"`.
 - **Labels:** every input has a label, link text matches the visible text, and links that open a new tab say so to screen readers.
 - **Language:** the page language comes from your site's locale.
 - **Contrast:** the Outpost Default colors are tested against WCAG 2.2 AA (4.5:1 for text; 3:1 for borders, focus, and the logo). Under Use Site Theme, Outpost checks your theme's text, button, link, border, and focus colors at the same thresholds and adjusts the ones that fall short. Token overrides you mark "override anyway" skip that check.
@@ -28,11 +28,13 @@ The target is WCAG 2.2 Level AA. These come from the code and from the accessibi
 
 Two behaviors also help the content you publish: photo posts require alt text (the post won't submit without it, and a separate control marks an image as decorative), and Outpost links to the Accessibility Checker report after each post when that plugin is active.
 
+## What the tests cover
+
+The [composer accessibility tests](https://github.com/courtneyr-dev/outpost/blob/45bc5da707642e547be5699691e9ef1f6db16e85/tests/web-testing/specs/a11y.spec.ts) use Playwright and axe to check Home, the post form, Preferences, About, error messages and sign-in. Keyboard checks on desktop and an emulated phone confirmed that focus stays on the selected mode button and returns to the Home heading when you choose Home.
+
 ## What still needs testing
 
-- **Real-device screen reader testing** with VoiceOver on iOS and TalkBack on Android hasn't been recorded for 1.0.24.
-- **Focus when switching composer tabs** is still listed as open.
-- **No automated accessibility tests** run against the composer. The repository's tests don't include axe, pa11y, or similar tools; the documentation site you're reading runs axe in its own build.
+- **Screen readers on phones.** Check VoiceOver on iOS and TalkBack on Android. Verify spoken labels, focus changes and error announcements on each device.
 - **The repository checklist** at [docs/accessibility/A11Y-CHECKLIST.md](https://github.com/courtneyr-dev/outpost/blob/main/docs/accessibility/A11Y-CHECKLIST.md) records a full audit at version 0.1.8 and needs a re-audit against 1.0.24.
 
 ## Reporting accessibility issues

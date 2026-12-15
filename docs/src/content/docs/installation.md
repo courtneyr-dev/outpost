@@ -21,7 +21,7 @@ If you skip either one, Outpost stays inert: administrators see a notice such as
 
 ## Step 2: Install Outpost from GitHub
 
-The repository's `main` branch holds the current release, version 1.0.24, with its compiled files (`build/`) committed. You don't need Node, npm, or a build step: a clone or ZIP of `main` is ready to activate.
+These instructions cover Outpost 1.1.2. Check the version in `outpost.php` because `main` can change. The repository includes compiled files in `build/`. You don't need Node, npm, or a build step: a clone or ZIP of `main` is ready to activate.
 
 The repository's Releases page hasn't been updated for the 1.0 series; its newest entry is v0.2.0 from May 2026. Install from `main` as shown below, not from that release.
 
