@@ -3,7 +3,7 @@
 Contributors:      courane01
 Tags:              indieweb, micropub, posse, pwa, syndication
 Tested up to:      7.2
-Stable tag:        1.1.2
+Stable tag:        1.1.3
 License:           GPLv2 or later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Requires at least: 6.5
@@ -84,7 +84,7 @@ Sign-in happens between your browser and your own site's IndieAuth endpoint; not
 
 == Source Code ==
 
-Clone [Outpost](https://github.com/courtneyr-dev/outpost) with Git. Download ZIP omits build inputs. For 1.1.2 assets run `git checkout ce4a322062cf7f9c5c56a131380d1ef5309ab678`. Composer sources in `pwa/src/` build to `build/pwa/`. Sidebar sources in `src/` build to `build/index.js`, `build/index.css` and `build/index-rtl.css`. With Node 22.13+ and npm 10+, run `npm ci`, then `npm run build:all` (runs `npm run build:wp` and `npm run build`). Preact (MIT License, Copyright (c) 2015-present Jason Miller) is included; its license is in `THIRD-PARTY-LICENSES.txt`.
+Clone [Outpost](https://github.com/courtneyr-dev/outpost) with Git. Download ZIP omits build inputs. For 1.1.3 assets run `git checkout 225df8f373726e0daf8182fad1391d462e8229d6`. Composer sources in `pwa/src/` build to `build/pwa/`. Sidebar sources in `src/` build to `build/index.js`, `build/index.css` and `build/index-rtl.css`. With Node 22.13+ and npm 10+, run `npm ci`, then `npm run build:all` (runs `npm run build:wp` and `npm run build`). Preact (MIT License, Copyright (c) 2015-present Jason Miller) is included; its license is in `THIRD-PARTY-LICENSES.txt`.
 
 == Screenshots ==
 
@@ -103,6 +103,9 @@ Clone [Outpost](https://github.com/courtneyr-dev/outpost) with Git. Download ZIP
 Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett), the Micropub and IndieAuth plugins (David Shanske, Matthias Pfefferle), Bridgy (Ryan Barrett), and Preact (Jason Miller and contributors).
 
 == Changelog ==
+
+= 1.1.3 =
+* Cache the appearance script and token stylesheet for the first offline launch.
 
 = 1.1.2 =
 * Respect post passwords on copy links. Fix ActivityPub galleries and draft loading. Clarify sharing and builds.

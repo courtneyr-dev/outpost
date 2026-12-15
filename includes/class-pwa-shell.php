@@ -695,7 +695,8 @@ const BUNDLE_URLS = <?php echo wp_json_encode( $bundle_urls, JSON_HEX_TAG | JSON
 const PRECACHE_URLS = [
 	SHELL_URL,
 	'/post/manifest.json',
-	PLUGIN_URL + 'styles/outpost-tokens.css',
+	PLUGIN_URL + 'styles/outpost-tokens.css?ver=' + CACHE_VERSION,
+	PLUGIN_URL + 'assets/js/appearance-boot.js?ver=' + CACHE_VERSION,
 	PLUGIN_URL + 'assets/icons/outpost-icon.svg',
 	PLUGIN_URL + 'assets/icons/outpost-icon-maskable.svg',
 	...BUNDLE_URLS,
