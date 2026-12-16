@@ -687,10 +687,13 @@ describe('share inbox storage failures (T10-S3-05 v1.2)', () => {
 		await photo_share_waiting();
 		inbox_env = failing_env('open');
 		mount();
-		await wait(30);
-
+		await vi.waitFor(
+			() => expect(region()?.querySelector('[role="status"]')?.textContent).toBe(
+				"Couldn't read the shared photos on this device, so this choice wasn't applied. Reload and try again.",
+			),
+			{ timeout: 5000 },
+		);
 		expect(region()).not.toBeNull();
-		expect(region()?.querySelector('[role="status"]')?.textContent).toMatch(/couldn.t read/i);
 		expect(button('Use shared content')).not.toBeNull();
 	});
 
