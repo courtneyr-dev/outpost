@@ -53,6 +53,14 @@ test('the offline shell is the credential-less shell, not the installing personâ
 	expect(cached, 'The shell is precached so the composer opens offline.').not.toBeNull();
 	expect(cached ?? '', 'The precached shell carries no per-person appearance.').not.toContain('outpost-source-site');
 
+	// Check before a second online visit can populate missing assets.
+	for (const selector of ['#outpost-tokens-css', '#outpost-appearance-boot-js']) {
+		const url = await page.locator(selector).evaluate((node) =>
+			node instanceof HTMLLinkElement ? node.href : (node as HTMLScriptElement).src
+		);
+		expect(await page.evaluate(async (asset) => (await caches.match(asset))?.ok, url), url).toBe(true);
+	}
+
 	await context.clearCookies();
 	await page.reload();
 	await page.waitForFunction(() => navigator.serviceWorker.controller !== null);

@@ -1,10 +1,10 @@
 # WordPress.org listing assets (preflight)
 
-Outpost is not yet listed on WordPress.org — the `outpost` slug is unclaimed as of 2026-07-09. This directory stages the directory assets so the listing can launch complete once the plugin is submitted and approved.
+This directory stages screenshots and artwork for the proposed WordPress.org listing. The directory team confirms the final slug.
 
 ## What's here
 
-- `screenshot-1.png` … `screenshot-5.png` — listing screenshots, copied from `docs/assets/screenshots/`. Their order and captions match the `== Screenshots ==` section of `readme.txt` exactly:
+- `screenshot-1.png` … `screenshot-9.png` — listing screenshots, copied from `docs/src/assets/screenshots/`. Their order and captions match the `== Screenshots ==` section of `readme.txt` exactly:
   1. `screenshot-1.png` — composer sign-in at `/post`, mobile viewport (from `frontend-composer-signin.png`)
   2. `screenshot-2.png` — Outpost admin page: bookmarklets and phone install steps (from `admin-outpost-bookmarklets.png`)
   3. `screenshot-3.png` — OAuth Connections provider list (from `admin-oauth-connections.png`)
@@ -12,9 +12,11 @@ Outpost is not yet listed on WordPress.org — the `outpost` slug is unclaimed a
   5. `screenshot-5.png` — iOS Shortcut Bridge settings (from `admin-ios-shortcut.png`)
   6. `screenshot-6.png` — Note mode signed in, syndication chips open (from `frontend-composer-note-mode.png`)
   7. `screenshot-7.png` — offline banner with a queued draft (from `frontend-offline-queue.png`)
+  8. `screenshot-8.png` — Reply mode (from `frontend-composer-reply-mode.png`)
+  9. `screenshot-9.png` — Photo mode (from `frontend-composer-photo-mode.png`)
 - `blueprints/blueprint.json` — Playground blueprint for the directory's Live Preview feature. See `docs/playground.md` for how to test it locally.
 
-Screenshots regenerate with `npm run screenshots:docs` (see `scripts/capture-docs-screenshots.cjs`); re-copy from `docs/assets/screenshots/` after regenerating and keep the readme.txt captions in sync.
+Screenshots regenerate with `npm run screenshots:docs` (see `scripts/capture-docs-screenshots.cjs`); re-copy from `docs/src/assets/screenshots/` after regenerating and keep the readme.txt captions in sync.
 
 ## Banner and icon
 
