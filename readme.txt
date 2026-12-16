@@ -88,15 +88,15 @@ Clone [Outpost](https://github.com/courtneyr-dev/outpost) with Git. Download ZIP
 
 == Screenshots ==
 
-1. Phone sign-in
-2. Admin setup
-3. OAuth connections
-4. Appearance and style source
-5. iOS Shortcut Bridge
-6. Note and syndication options
-7. Offline queue
-8. Reply and target URL
-9. Photo and alt text
+1. Sign in with your site
+2. Setup and bookmarklets
+3. Connect six services
+4. Color contrast warning
+5. iOS Shortcut setup
+6. Choose where to share
+7. One post queued offline
+8. Reply to a URL
+9. Photo alt text
 
 == Credits ==
 
