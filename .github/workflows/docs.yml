@@ -33,6 +33,11 @@ on:
       - 'tsconfig.json'
   workflow_dispatch:
 
+# A new push replaces the PR's running build. Runs on main publish Pages, so they finish.
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   VALE_VERSION: 3.9.4
 
