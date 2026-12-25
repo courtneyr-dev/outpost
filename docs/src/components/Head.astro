@@ -1,11 +1,18 @@
 ---
 // Head override: default Starlight head plus structured data.
-// WebSite + software JSON-LD is emitted on the homepage only; every other
+// WebSite + software JSON-LD is emitted on the homepage only; each regular
 // page keeps the defaults (title, description, canonical, Open Graph).
 import Default from '@astrojs/starlight/components/Head.astro';
 import meta from '../site-meta.mjs';
 
-const isHome = Astro.locals.starlightRoute.id === '';
+const route = Astro.locals.starlightRoute;
+if (route.id === '404') {
+	route.head = route.head.filter(
+		({ attrs }) => attrs?.rel !== 'canonical' && attrs?.property !== 'og:url'
+	);
+}
+
+const isHome = route.id === '';
 const homeUrl = `${meta.site}${meta.base}/`;
 
 const webSite = {
@@ -44,5 +51,6 @@ const software = meta.wporg
 ---
 
 <Default><slot /></Default>
+{route.id === '404' && <meta name="robots" content="noindex" />}
 {isHome && <script type="application/ld+json" set:html={JSON.stringify(webSite)} />}
 {isHome && <script type="application/ld+json" set:html={JSON.stringify(software)} />}

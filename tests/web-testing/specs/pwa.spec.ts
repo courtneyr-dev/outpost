@@ -71,7 +71,7 @@ test.describe('service worker and manifest @pwa', () => {
 			},
 			{
 				name: `outpost-${VERSION}`,
-				urls: ['/post/', '/post/manifest.json', `${PLUGIN}styles/outpost-tokens.css`, `${PLUGIN}assets/icons/outpost-icon.svg`, `${PLUGIN}assets/icons/outpost-icon-maskable.svg`],
+				urls: ['/post/', '/post/manifest.json', `${PLUGIN}styles/outpost-tokens.css?ver=${VERSION}`, `${PLUGIN}assets/js/appearance-boot.js?ver=${VERSION}`, `${PLUGIN}assets/icons/outpost-icon.svg`, `${PLUGIN}assets/icons/outpost-icon-maskable.svg`],
 			},
 		);
 		for (const [url, hit] of precached) expect(hit, `precached ${url}`).toBe(true);

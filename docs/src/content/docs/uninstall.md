@@ -21,7 +21,7 @@ WordPress removes the plugin files and runs Outpost's uninstall script.
 
 ## What the uninstaller removes — and what it doesn't
 
-When you delete Outpost 1.1.2, its uninstaller removes the following data from your site or each site in a multisite network.
+When you delete Outpost 1.1.3, its uninstaller removes the following data from your site or each site in a multisite network.
 
 - **Outpost options:** settings, destination API keys, the generated encryption key, Bridgy silo choices, Telegraph settings, and the `/post` rewrite bookkeeping.
 - **Per-person data:** encrypted service credentials, the iOS Shortcut application password Outpost created (other application passwords stay), legacy iOS Shortcut tokens, Light, Dark, or System choices, token overrides, and dismissed-notice markers.

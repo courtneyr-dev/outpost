@@ -123,7 +123,7 @@ describe('AddToCollection', () => {
 		['pkiw_catalog_unsupported', 'Creating Games Collector records needs Games Collector 2.0.0. Active version: none.'],
 		['pkiw_catalog_unsupported', 'Creating Games Collector records needs Games Collector 2.0.0. Active version: 1.4.0.'],
 		['post_kinds_inactive', 'Adding games to the collection needs Post Kinds for IndieWeb 1.11 or later, active on this site.'],
-	])('closed gate %s: shows the reason, offers no button, sends no write', async (code, message) => {
+	])('closed gate %s: shows "%s", offers no button, sends no write', async (code, message) => {
 		const site = fake_site({ gate: { code, message } });
 		await mount(FX_W4, site);
 		expect(status_text()).toBe(message);

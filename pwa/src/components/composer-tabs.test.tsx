@@ -61,6 +61,7 @@ function mount(): void {
 			token={mock_token}
 			tokenStore={mock_token_store()}
 			composerConfigEnv={mock_composer_config_env()}
+			appearanceEnv={{ fetch: () => Promise.reject(new TypeError('offline')) }}
 		/>,
 		root,
 	);

@@ -23,3 +23,14 @@ site-search button[data-open-modal] > kbd {
 		content: '⌘ K';
 	}
 }
+
+.sl-markdown-content .expressive-code pre,
+.sl-markdown-content .expressive-code pre code,
+.sl-markdown-content .expressive-code .ec-line .code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sl-markdown-content :is(td, th) {
+  overflow-wrap: anywhere;
+}
