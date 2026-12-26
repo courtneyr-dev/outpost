@@ -758,15 +758,6 @@ describe('photo share conflicts', () => {
 		expect(region()).toBeNull();
 	});
 
-	it('PROOF old fixed wait', async () => {
-		stash_share_target({ tab: 'photo', sharedPhotos: true, shareRefused: true });
-		await stash_shared_photos({ files: [new File([new Uint8Array([1])], 'a.jpg', { type: 'image/jpeg' })], title: 'A', text: '', received: 1 }, inbox_env, 'pending');
-		mount();
-		await wait(30);
-
-		expect(root.querySelector('[data-outpost-share-review] [role="status"]')?.textContent).toMatch(/wasn.t kept/i);
-	});
-
 	it('says so when a share arrived while two were already waiting', async () => {
 		stash_share_target({ tab: 'photo', sharedPhotos: true, shareRefused: true });
 		await stash_shared_photos({ files: [new File([new Uint8Array([1])], 'a.jpg', { type: 'image/jpeg' })], title: 'A', text: '', received: 1 }, inbox_env, 'pending');

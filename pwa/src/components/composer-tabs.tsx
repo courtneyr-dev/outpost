@@ -259,7 +259,6 @@ export function ComposerTabs({
 	useEffect(() => {
 		let cancelled = false;
 		void (async (): Promise<void> => {
-			await new Promise((resolve) => setTimeout(resolve, 200));
 			const inbox = await read_share_inbox(shareInboxEnv);
 			if (cancelled) return;
 			if (decided.current) {
