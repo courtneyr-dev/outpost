@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-10T14:09:39+00:00\n"
+"POT-Creation-Date: 2026-12-26T20:47:35+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: outpost-mobile-publishing\n"
@@ -40,10 +40,10 @@ msgid "https://courtneyr.dev"
 msgstr ""
 
 #: includes/abilities/class-outpost-abilities.php:106
-#: includes/class-admin-page.php:75
-#: includes/class-admin-page.php:76
-#: includes/class-admin-page.php:105
-#: includes/class-admin-page.php:244
+#: includes/class-admin-page.php:50
+#: includes/class-admin-page.php:51
+#: includes/class-admin-page.php:80
+#: includes/class-admin-page.php:248
 #: includes/integrations/class-outpost-daymark-choices.php:222
 #: includes/integrations/class-outpost-daymark-choices.php:338
 #: build/index.js:3
@@ -95,7 +95,6 @@ msgid "Records a silo URL as a post syndication link and completes its share-log
 msgstr ""
 
 #. translators: %s: platform id supplied by the caller.
-#. translators: %s: platform id supplied by the client.
 #: includes/abilities/class-outpost-abilities.php:448
 #: includes/class-manual-share-controller.php:261
 #, php-format
@@ -236,7 +235,7 @@ msgstr ""
 #: includes/admin/class-appearance-settings-page.php:74
 #: includes/admin/class-ios-shortcut-settings-page.php:122
 #: includes/admin/class-outpost-oauth-settings-page.php:52
-#: includes/class-admin-page.php:237
+#: includes/class-admin-page.php:241
 msgid "You do not have permission to access this page."
 msgstr ""
 
@@ -669,117 +668,153 @@ msgstr ""
 msgid "Application passwords are not available on this site."
 msgstr ""
 
-#: includes/class-admin-page.php:214
+#: includes/class-admin-page.php:189
 msgid "Copied!"
 msgstr ""
 
+#: includes/class-admin-page.php:221
+msgctxt "bookmarklet name"
+msgid "Reply"
+msgstr ""
+
+#: includes/class-admin-page.php:222
+msgid "Post a reply that links back to the source page (in-reply-to)."
+msgstr ""
+
+#: includes/class-admin-page.php:225
+msgctxt "bookmarklet name"
+msgid "Like"
+msgstr ""
+
+#: includes/class-admin-page.php:226
+msgid "Post a like with the source page as the like-of target."
+msgstr ""
+
+#: includes/class-admin-page.php:229
+msgctxt "bookmarklet name"
+msgid "Repost"
+msgstr ""
+
+#: includes/class-admin-page.php:230
+msgid "Post a repost with the source page as the repost-of target."
+msgstr ""
+
+#: includes/class-admin-page.php:233
+msgctxt "bookmarklet name"
+msgid "Bookmark"
+msgstr ""
+
+#: includes/class-admin-page.php:234
+msgid "Save the source page as a bookmark with optional commentary."
+msgstr ""
+
 #. translators: %s: composer URL
-#: includes/class-admin-page.php:249
+#: includes/class-admin-page.php:253
 #, php-format
 msgid "Composer lives at %s. Sign in there with IndieAuth, then start posting."
 msgstr ""
 
-#: includes/class-admin-page.php:255
+#: includes/class-admin-page.php:259
 msgid "On your phone (recommended)"
 msgstr ""
 
-#: includes/class-admin-page.php:258
+#: includes/class-admin-page.php:262
 msgid "On mobile the share sheet beats bookmarklets. Install Outpost once, then any app with a Share button can send pages straight to the composer."
 msgstr ""
 
 #. translators: %s: composer URL link
-#: includes/class-admin-page.php:269
+#: includes/class-admin-page.php:273
 #, php-format
 msgid "Open %s in Safari (iPhone) or Chrome (Android)."
 msgstr ""
 
-#: includes/class-admin-page.php:275
+#: includes/class-admin-page.php:279
 msgid "iPhone:"
 msgstr ""
 
-#: includes/class-admin-page.php:277
+#: includes/class-admin-page.php:281
 msgid "tap the Share button, scroll, tap \"Add to Home Screen.\" Outpost appears as an app icon."
 msgstr ""
 
-#: includes/class-admin-page.php:284
+#: includes/class-admin-page.php:288
 msgid "Android:"
 msgstr ""
 
-#: includes/class-admin-page.php:286
+#: includes/class-admin-page.php:290
 msgid "tap the menu (⋮), then \"Install app\" or \"Add to Home screen.\""
 msgstr ""
 
-#: includes/class-admin-page.php:294
+#: includes/class-admin-page.php:298
 msgid "On supported Android browsers, tap Share → Outpost to review the shared page. iPhone sharing requires a compatible Shortcut. Outpost has no published Shortcut installer yet."
 msgstr ""
 
-#: includes/class-admin-page.php:302
+#: includes/class-admin-page.php:306
 msgid "Bookmarklets"
 msgstr ""
 
-#: includes/class-admin-page.php:305
+#: includes/class-admin-page.php:309
 msgid "Pick a Reply variant. On desktop, drag the button to your bookmarks bar. On mobile, long-press the button and choose \"Add Bookmark.\" Tap the saved bookmark from any page to compose a reply against that page."
 msgstr ""
 
 #. translators: %s: variant label, e.g. "Reply"
-#: includes/class-admin-page.php:327
+#: includes/class-admin-page.php:331
 #, php-format
 msgid "Outpost: %s"
 msgstr ""
 
 #. translators: %s: variant label, e.g. "Reply"
-#: includes/class-admin-page.php:341
+#: includes/class-admin-page.php:345
 #, php-format
 msgid "Drag or long-press: %s"
 msgstr ""
 
-#: includes/class-admin-page.php:349
+#: includes/class-admin-page.php:353
 msgid "Copy source"
 msgstr ""
 
-#: includes/class-admin-page.php:352
+#: includes/class-admin-page.php:356
 msgid "Show source"
 msgstr ""
 
 #. translators: %s: variant label, e.g. "Reply"
-#: includes/class-admin-page.php:356
+#: includes/class-admin-page.php:360
 #, php-format
 msgid "Bookmarklet source: %s"
 msgstr ""
 
-#: includes/class-admin-page.php:372
+#: includes/class-admin-page.php:376
 msgid "How it works"
 msgstr ""
 
-#: includes/class-admin-page.php:375
+#: includes/class-admin-page.php:379
 msgid "Desktop:"
 msgstr ""
 
-#: includes/class-admin-page.php:376
+#: includes/class-admin-page.php:380
 msgid "drag the colored button to your bookmarks bar. Click it from any page."
 msgstr ""
 
-#: includes/class-admin-page.php:379
+#: includes/class-admin-page.php:383
 msgid "iPhone Safari:"
 msgstr ""
 
-#: includes/class-admin-page.php:380
+#: includes/class-admin-page.php:384
 msgid "long-press the button, choose \"Add Bookmark.\" Later, tap the bookmarks icon, find the saved bookmark, tap to run on the current page."
 msgstr ""
 
-#: includes/class-admin-page.php:383
+#: includes/class-admin-page.php:387
 msgid "Android Chrome:"
 msgstr ""
 
-#: includes/class-admin-page.php:384
+#: includes/class-admin-page.php:388
 msgid "long-press the button, choose \"Copy link,\" then save it as a bookmark from the menu."
 msgstr ""
 
-#: includes/class-admin-page.php:387
+#: includes/class-admin-page.php:391
 msgid "Either way, the page URL, title, and any text you had selected get sent to Outpost with the right variant pre-selected."
 msgstr ""
 
-#: includes/class-admin-page.php:394
+#: includes/class-admin-page.php:398
 #: includes/settings/class-outpost-settings-page.php:56
 msgid "Settings"
 msgstr ""
@@ -1045,35 +1080,35 @@ msgstr ""
 msgid "Who prints syndication links when Daymark is active."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:349
+#: includes/class-outpost-receipt-renderer-choice.php:353
 msgid "Syndication links"
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:355
+#: includes/class-outpost-receipt-renderer-choice.php:359
 msgid "Who prints them"
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:363
+#: includes/class-outpost-receipt-renderer-choice.php:367
 msgid "Outpost and Daymark each link a post to its copies on other networks. Choose who prints those links when both plugins are active. Saved links stay as they are, whichever you choose."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:365
+#: includes/class-outpost-receipt-renderer-choice.php:369
 msgid "Daymark isn't active, so Outpost prints its own links whatever you choose."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:371
+#: includes/class-outpost-receipt-renderer-choice.php:375
 msgid "Each plugin prints its own links. A copy both plugins recorded is linked twice."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:372
+#: includes/class-outpost-receipt-renderer-choice.php:376
 msgid "Outpost prints one \"Also on\" list with Daymark's copies in it, in place of Daymark's line. Readers see it when it holds a Daymark copy."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:373
+#: includes/class-outpost-receipt-renderer-choice.php:377
 msgid "Daymark's \"Also on\" line includes Outpost's links on a single Mark. Outpost still prints its links everywhere else."
 msgstr ""
 
-#: includes/class-outpost-receipt-renderer-choice.php:376
+#: includes/class-outpost-receipt-renderer-choice.php:380
 msgid "Who prints syndication links"
 msgstr ""
 
@@ -1510,7 +1545,7 @@ msgstr ""
 msgid "This URL's domain doesn't match the expected %1$s domain. Confirm the URL is correct, then resubmit with confirm_mismatch=true."
 msgstr ""
 
-#: includes/class-syndication-links-renderer.php:202
+#: includes/class-syndication-links-renderer.php:208
 msgid "Also on:"
 msgstr ""
 
@@ -2212,37 +2247,37 @@ msgstr ""
 msgid "Recovery — %s"
 msgstr ""
 
-#: includes/sources/class-outpost-source-notion.php:70
+#: includes/sources/class-outpost-source-notion.php:71
 msgid "The user must share the Notion page with the Outpost integration in Notion (••• menu → Add connections → Outpost). Notion 404s on pages not shared with the integration."
 msgstr ""
 
-#: includes/sources/class-outpost-source-notion.php:71
+#: includes/sources/class-outpost-source-notion.php:72
 msgid "Notion access tokens do not currently expire (per Notion docs). If the token is rejected, reconnect via Settings → OAuth."
 msgstr ""
 
-#: includes/sources/class-outpost-source-notion.php:139
+#: includes/sources/class-outpost-source-notion.php:140
 msgid "No Notion page ID found in URL."
 msgstr ""
 
-#: includes/sources/class-outpost-source-notion.php:150
+#: includes/sources/class-outpost-source-notion.php:151
 msgid "Notion is not connected. Connect via Settings → OAuth."
 msgstr ""
 
-#: includes/sources/class-outpost-source-notion.php:232
+#: includes/sources/class-outpost-source-notion.php:233
 msgid "This Notion page has not been shared with Outpost. In Notion, click the ••• menu on the page → Add connections → Outpost."
 msgstr ""
 
-#: includes/sources/class-outpost-source-notion.php:238
+#: includes/sources/class-outpost-source-notion.php:239
 msgid "Notion rejected the access token. Reconnect Notion in Settings → OAuth."
 msgstr ""
 
 #. translators: %d: HTTP status
-#: includes/sources/class-outpost-source-notion.php:245
+#: includes/sources/class-outpost-source-notion.php:246
 #, php-format
 msgid "Notion API HTTP %d"
 msgstr ""
 
-#: includes/sources/class-outpost-source-notion.php:254
+#: includes/sources/class-outpost-source-notion.php:255
 msgid "Notion API returned non-JSON."
 msgstr ""
 
