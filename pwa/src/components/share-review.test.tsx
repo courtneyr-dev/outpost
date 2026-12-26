@@ -774,7 +774,8 @@ describe('photo share conflicts', () => {
 	it('keeps a waiting photo share when Photo opens without a decision', async () => {
 		await stash_shared_photos({ files: [new File([new Uint8Array([1])], 'a.jpg', { type: 'image/jpeg' })], title: 'A', text: '', received: 1 }, inbox_env, 'pending');
 		mount();
-		await wait(30);
+		// The waiting photo is listed only once the share inbox read lands.
+		await vi.waitFor(() => expect(region()?.textContent).toContain('a.jpg'), { timeout: 4000 });
 		click('Photo');
 		await wait(30);
 
