@@ -12,19 +12,21 @@
     "check:a11y": "node scripts/a11y-check.mjs"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.2",
-    "astro": "^7.4.14",
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.2",
     "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "linkinator": "^8.1.0",
-    "markdownlint-cli2": "^0.24.2",
-    "playwright": "^1.65.2"
+    "markdownlint-cli2": "^0.25.0",
+    "playwright": "^1.66.1"
   },
   "overrides": {
     "css-what": "8.1.0",
     "glob": "14.0.6",
-    "minimatch@>=7": "11.0.10"
+    "minimatch@>=7": "11.0.10",
+    "css-select": "7.0.0",
+    "domutils": "4.1.2"
   }
 }
