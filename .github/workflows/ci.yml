@@ -45,7 +45,7 @@ jobs:
     name: Section 5 Audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Run §5 audit lint
         # Five checks: B1 case-study handle leakage, B2 embedded
@@ -58,7 +58,7 @@ jobs:
     name: PHPCS + PHPStan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up PHP 8.2
         uses: shivammathur/setup-php@v2
@@ -91,7 +91,7 @@ jobs:
       matrix:
         php: ['8.2', '8.3', '8.4', '8.5', '8.6']
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@v2
@@ -119,7 +119,7 @@ jobs:
     name: TypeScript + Vitest + build smoke
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Node 24
         uses: actions/setup-node@v7
@@ -200,7 +200,7 @@ jobs:
     # is reachable. Per-cluster stub migrations land as follow-up PRs that
     # consume this infrastructure (see docs/dev/g99-stub-migration-inventory.md).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Node 24
         uses: actions/setup-node@v7
@@ -252,7 +252,7 @@ jobs:
         # release commit. Its bootstrap stops the run when this checkout is
         # missing or isn't 0.23.0. wp-env mounts the repository, so the
         # tests-cli container sees it under .cache/daymark.
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: jeffpaul/daymark
           ref: 2391a7629bee47dba82aab73b530e0ec03e444a0
@@ -319,10 +319,10 @@ jobs:
     # `outpost_receipt_renderer`. Outbound HTTP is refused in the tests.
     # The bootstrap stops the run when the Daymark checkout is missing.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Checkout Daymark 0.23.0
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: jeffpaul/daymark
           ref: 2391a7629bee47dba82aab73b530e0ec03e444a0
@@ -394,7 +394,7 @@ jobs:
       php: ${{ steps.read.outputs.php }}
       wp: ${{ steps.read.outputs.wp }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Read Requires PHP and Requires at least from outpost.php
@@ -426,7 +426,7 @@ jobs:
       WP_ENV_CORE: WordPress/WordPress#tags/${{ needs.minimums.outputs.wp }}
       WP_ENV_PHP_VERSION: ${{ needs.minimums.outputs.php }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -535,7 +535,7 @@ jobs:
     # with the contract's synthetic fixtures; no request reaches a game
     # provider (the specs and the double both refuse and record them).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Node 24
         uses: actions/setup-node@v7
