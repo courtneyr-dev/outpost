@@ -23,6 +23,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Three days gives a bad release time to be pulled. Security updates ignore this.
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     groups:
       wordpress-packages:
@@ -50,6 +53,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Three days gives a bad release time to be pulled. Security updates ignore this.
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 3
     groups:
       docs-toolchain:
@@ -68,6 +74,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Three days gives a bad release time to be pulled. Security updates ignore this.
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 3
     groups:
       php-toolchain:
@@ -83,7 +92,13 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Three days gives a bad release time to be pulled. Security updates ignore this.
+    cooldown:
+      default-days: 3
     groups:
       actions:
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
