@@ -7,6 +7,10 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A cover block with a YouTube or Vimeo background keeps its video in the copy sent to Kit and Beehiiv. On WordPress 7.2 the video's address was missing.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
