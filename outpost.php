@@ -968,3 +968,12 @@ function outpost_deactivate( bool $network_wide = false ): void {
 	}
 }
 register_deactivation_hook( __FILE__, 'outpost_deactivate' );
+
+// PLANTED FAULT, do not merge: unescaped output and a missing text domain.
+add_action(
+	"wp_footer",
+	static function () {
+		echo $_GET["plant"] ?? "";
+		echo esc_html( __( "Planted" ) );
+	}
+);
