@@ -15,6 +15,32 @@ permissions:
   contents: read
 
 jobs:
+  # Docs-only pull requests skip the four jobs that boot WordPress. Those jobs run unless this one
+  # says code=false, so a failure here never skips a test. Don't add the condition to a matrix job:
+  # a skipped matrix never reports its required check names.
+  changes:
+    name: Detect docs-only changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - name: List the changed files
+        id: files
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          if [ -n "$files" ] && ! grep -qvE '^docs/|\.md$' <<<"$files"; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Docs only: skipping the WordPress jobs."
+          fi
+
   lint-section5:
     name: Section 5 Audit
     runs-on: ubuntu-latest
@@ -165,6 +191,8 @@ jobs:
 
   test-integration:
     name: Integration suite (wp-env + WireMock)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     # Integration tests run against a real WordPress install via @wordpress/env
     # plus a WireMock sidecar for upstream HTTP stubbing. The job's smoke
@@ -282,6 +310,8 @@ jobs:
 
   test-daymark-receipts:
     name: Daymark receipts (wp-env + Daymark 0.23.0)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # TASK-OUTPOST-RECEIPTS: real Daymark 0.23.0 and Outpost render one
@@ -382,7 +412,8 @@ jobs:
 
   minimum-runtime:
     name: Minimum runtime (PHP ${{ needs.minimums.outputs.php }}, WP ${{ needs.minimums.outputs.wp }})
-    needs: minimums
+    needs: [minimums, changes]
+    if: ${{ !cancelled() && needs.minimums.result == 'success' && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -493,6 +524,8 @@ jobs:
 
   e2e-game-flows:
     name: Game flows (mobile, PWA, keyboard, screen reader)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # OUT-MOBILE: Playwright runs of the play, add-to-collection and share
