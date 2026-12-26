@@ -10,6 +10,7 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - The four bookmarklet cards on the Outpost admin screen can be translated. Their names (Reply, Like, Repost, Bookmark) and descriptions stayed in English in every language.
+- A cover block with a YouTube or Vimeo background keeps its video in the copy sent to Kit and Beehiiv. On WordPress 7.2 the video's address was missing.
 
 ## [1.1.0] - 2026-12-10
 

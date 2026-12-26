@@ -45,7 +45,7 @@ final class Outpost_POSSE_Content_Transformer {
 		if ( null === $post ) {
 			return '';
 		}
-		$html = wpautop( do_blocks( (string) $post->post_content ) );
+		$html = wpautop( self::render_blocks( (string) $post->post_content ) );
 		return $html . self::canonical_paragraph_html( get_permalink( $post_id ) );
 	}
 
@@ -251,5 +251,31 @@ final class Outpost_POSSE_Content_Transformer {
 			++$idx;
 		}
 		return "\n\n" . implode( "\n", $items ) . "\n\n";
+	}
+
+	/**
+	 * Render blocks for a destination that runs no JavaScript.
+	 *
+	 * WordPress 7.2 binds a video cover's iframe `src` to a value only the
+	 * browser script knows, so rendering on the server drops the `src`. Taking
+	 * the binding off keeps the address the cover block already wrote.
+	 */
+	private static function render_blocks( string $content ): string {
+		$keep_video_src = static function ( $html ) {
+			$tags = new WP_HTML_Tag_Processor( (string) $html );
+			while ( $tags->next_tag( 'IFRAME' ) ) {
+				if ( 'state.videoSrc' === $tags->get_attribute( 'data-wp-bind--src' ) ) {
+					$tags->remove_attribute( 'data-wp-bind--src' );
+				}
+			}
+			return $tags->get_updated_html();
+		};
+
+		add_filter( 'render_block_core/cover', $keep_video_src );
+		try {
+			return do_blocks( $content );
+		} finally {
+			remove_filter( 'render_block_core/cover', $keep_video_src );
+		}
 	}
 }

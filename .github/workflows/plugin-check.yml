@@ -1,0 +1,38 @@
+name: Plugin Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: plugin-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-check:
+    name: Plugin Check (distribution copy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Copy the files a release ships
+        run: |
+          mkdir -p dist/outpost-mobile-publishing
+          rsync -rc --exclude=/dist --exclude-from=.distignore ./ dist/outpost-mobile-publishing/
+          test -f dist/outpost-mobile-publishing/outpost.php
+          test -f dist/outpost-mobile-publishing/readme.txt
+          find dist/outpost-mobile-publishing -type f | sort
+
+      - name: Run Plugin Check
+        uses: wordpress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
+        with:
+          build-dir: dist/outpost-mobile-publishing
+          slug: outpost-mobile-publishing
