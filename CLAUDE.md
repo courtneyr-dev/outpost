@@ -7,7 +7,7 @@
 - **Slug:** outpost
 - **Text Domain:** outpost
 - **Prefix:** `outpost_` (functions, options); `Outpost_` (classes); `OUTPOST_` (constants)
-- **Min WP:** 6.5 | **Tested up to:** 6.9 | **Min PHP:** 8.2
+- **Min WP:** 6.5 | **Tested up to:** 7.2 | **Min PHP:** 8.2
 - **Repo:** https://github.com/courtneyr-dev/outpost
 - **Tagline:** *Post from your outpost. Reach your people everywhere.*
 - **Project wiki:** Courtney's agent-maintained wiki for this repo lives in her Obsidian vault at `~/no-icloud/2nd Brain/1. Projects/llm-wiki-outpost/`, outside the repo. Its monthly `wiki-cycle` run reads merged PRs.
