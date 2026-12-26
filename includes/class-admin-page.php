@@ -35,31 +35,6 @@ final class Outpost_Admin_Page {
 	private const MENU_SLUG = 'outpost';
 
 	/**
-	 * Bookmarklet-supported Reply variants. Each maps to the variant
-	 * the share-target route forwards to ReplyMode.
-	 *
-	 * @var array<string, array{label: string, description: string}>
-	 */
-	private const REPLY_VARIANTS = array(
-		'reply'    => array(
-			'label'       => 'Reply',
-			'description' => 'Post a reply that links back to the source page (in-reply-to).',
-		),
-		'like'     => array(
-			'label'       => 'Like',
-			'description' => 'Post a like with the source page as the like-of target.',
-		),
-		'repost'   => array(
-			'label'       => 'Repost',
-			'description' => 'Post a repost with the source page as the repost-of target.',
-		),
-		'bookmark' => array(
-			'label'       => 'Bookmark',
-			'description' => 'Save the source page as a bookmark with optional commentary.',
-		),
-	);
-
-	/**
 	 * Hook suffix returned by add_menu_page, used to scope asset loading to
 	 * this screen. Null until admin_menu has run.
 	 */
@@ -232,6 +207,35 @@ final class Outpost_Admin_Page {
 		';
 	}
 
+	/**
+	 * Bookmarklet-supported Reply variants. Each maps to the variant
+	 * the share-target route forwards to ReplyMode.
+	 *
+	 * A method, not a constant: a constant can't call __().
+	 *
+	 * @return array<string, array{label: string, description: string}>
+	 */
+	private static function reply_variants(): array {
+		return array(
+			'reply'    => array(
+				'label'       => _x( 'Reply', 'bookmarklet name', 'outpost-mobile-publishing' ),
+				'description' => __( 'Post a reply that links back to the source page (in-reply-to).', 'outpost-mobile-publishing' ),
+			),
+			'like'     => array(
+				'label'       => _x( 'Like', 'bookmarklet name', 'outpost-mobile-publishing' ),
+				'description' => __( 'Post a like with the source page as the like-of target.', 'outpost-mobile-publishing' ),
+			),
+			'repost'   => array(
+				'label'       => _x( 'Repost', 'bookmarklet name', 'outpost-mobile-publishing' ),
+				'description' => __( 'Post a repost with the source page as the repost-of target.', 'outpost-mobile-publishing' ),
+			),
+			'bookmark' => array(
+				'label'       => _x( 'Bookmark', 'bookmarklet name', 'outpost-mobile-publishing' ),
+				'description' => __( 'Save the source page as a bookmark with optional commentary.', 'outpost-mobile-publishing' ),
+			),
+		);
+	}
+
 	public static function render_page(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'You do not have permission to access this page.', 'outpost-mobile-publishing' ) );
@@ -310,7 +314,7 @@ final class Outpost_Admin_Page {
 			</p>
 
 			<div class="outpost-admin__bookmarklets" role="list">
-				<?php foreach ( self::REPLY_VARIANTS as $variant => $config ) : ?>
+				<?php foreach ( self::reply_variants() as $variant => $config ) : ?>
 					<?php
 					$label       = $config['label'];
 					$bookmarklet = self::build_bookmarklet( $share_target, $variant );
@@ -406,7 +410,7 @@ final class Outpost_Admin_Page {
 	 * the whole thing for safe embedding in href attributes.
 	 *
 	 * @param string $share_target Absolute URL of /post/share-target.
-	 * @param string $variant      One of REPLY_VARIANTS keys.
+	 * @param string $variant      One of the reply_variants() keys.
 	 * @return string javascript: bookmarklet URL.
 	 */
 	private static function build_bookmarklet( string $share_target, string $variant ): string {
