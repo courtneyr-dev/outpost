@@ -49,8 +49,13 @@ final class ThemeJsonReaderCoreDataTest extends TestCase {
 							),
 							array(
 								'slug'  => 'accent',
-								'color' => '#0b5c3b',
+								'color' => '#8a4b08',
 								'name'  => 'Accent',
+							),
+							array(
+								'slug'  => 'forest',
+								'color' => '#0b5c3b',
+								'name'  => 'Forest',
 							),
 						),
 					),
@@ -70,7 +75,7 @@ final class ThemeJsonReaderCoreDataTest extends TestCase {
 						'text'       => '#111111',
 					),
 					'elements' => array(
-						'button' => array( 'color' => array( 'background' => 'var(--wp--preset--color--accent)' ) ),
+						'button' => array( 'color' => array( 'background' => 'var(--wp--preset--color--forest)' ) ),
 					),
 				),
 			)
@@ -93,7 +98,7 @@ final class ThemeJsonReaderCoreDataTest extends TestCase {
 		$first = Outpost_Theme_Json_Reader::read();
 
 		$this->assertSame( '#fafaf5', $first['day']['colors']['bg'] ?? null );
-		$this->assertSame( '#0b5c3b', $first['day']['colors']['accent'] ?? null );
+		$this->assertSame( '#0b5c3b', $first['day']['colors']['accent'] ?? null, 'The button color comes before the palette\'s own accent.' );
 		$this->assertSame( '#223344', $first['day']['colors']['text'] ?? null, 'The site\'s own text color replaces the theme\'s.' );
 		$this->assertSame( 'Georgia, serif', $first['day']['fonts']['body'] ?? null );
 
