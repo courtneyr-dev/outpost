@@ -762,9 +762,13 @@ describe('photo share conflicts', () => {
 		stash_share_target({ tab: 'photo', sharedPhotos: true, shareRefused: true });
 		await stash_shared_photos({ files: [new File([new Uint8Array([1])], 'a.jpg', { type: 'image/jpeg' })], title: 'A', text: '', received: 1 }, inbox_env, 'pending');
 		mount();
-		await wait(30);
 
-		expect(root.querySelector('[data-outpost-share-review] [role="status"]')?.textContent).toMatch(/wasn.t kept/i);
+		// The region only exists once the share inbox read lands, which can take
+		// longer than a fixed delay on a busy machine.
+		await vi.waitFor(
+			() => expect(root.querySelector('[data-outpost-share-review] [role="status"]')?.textContent).toMatch(/wasn.t kept/i),
+			{ timeout: 4000 },
+		);
 	});
 
 	it('keeps a waiting photo share when Photo opens without a decision', async () => {
