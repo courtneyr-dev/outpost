@@ -5,7 +5,7 @@
 
 > *Post from your outpost. Reach your people everywhere.*
 
-Mobile-first Progressive Web App composer for IndieWeb POSSE workflows. Requires WordPress 6.5+ and PHP 8.2+; tested up to WordPress 7.1.
+Mobile-first Progressive Web App composer for IndieWeb POSSE workflows. Requires WordPress 6.5+ and PHP 8.2+; tested up to WordPress 7.2.
 
 **Status:** version 1.1.2. Not yet in the WordPress.org plugin directory: install from this repository's `main` branch with the [installation guide](https://courtneyr-dev.github.io/outpost/installation/), and update with [Update Outpost](https://courtneyr-dev.github.io/outpost/update/).
 
