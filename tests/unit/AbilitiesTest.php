@@ -90,6 +90,7 @@ final class AbilitiesTest extends \WP_Mock\Tools\TestCase {
 					'readonly'    => true,
 					'destructive' => false,
 					'idempotent'  => true,
+					'open_world'  => false,
 				),
 				$args['meta']['annotations']
 			);
@@ -97,11 +98,11 @@ final class AbilitiesTest extends \WP_Mock\Tools\TestCase {
 		}
 
 		$this->assertSame(
-			array( 'readonly' => false, 'destructive' => false, 'idempotent' => false ),
+			array( 'readonly' => false, 'destructive' => false, 'idempotent' => false, 'open_world' => false ),
 			$registered['outpost/manual-share']['meta']['annotations']
 		);
 		$this->assertSame(
-			array( 'readonly' => false, 'destructive' => false, 'idempotent' => true ),
+			array( 'readonly' => false, 'destructive' => false, 'idempotent' => true, 'open_world' => false ),
 			$registered['outpost/capture-syndication']['meta']['annotations']
 		);
 		$this->assertSame( array( 'public' => false ), $registered['outpost/manual-share']['meta']['mcp'] );

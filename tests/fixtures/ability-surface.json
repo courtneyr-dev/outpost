@@ -76,6 +76,7 @@
             ]
         },
         "readonly": false,
+        "open_world": false,
         "show_in_rest": true,
         "mcp_public": false
     },
@@ -187,6 +188,7 @@
             ]
         },
         "readonly": true,
+        "open_world": false,
         "show_in_rest": true,
         "mcp_public": true
     },
@@ -231,6 +233,7 @@
             ]
         },
         "readonly": true,
+        "open_world": false,
         "show_in_rest": true,
         "mcp_public": true
     },
@@ -278,6 +281,7 @@
             ]
         },
         "readonly": true,
+        "open_world": false,
         "show_in_rest": true,
         "mcp_public": true
     },
@@ -356,6 +360,7 @@
             ]
         },
         "readonly": false,
+        "open_world": false,
         "show_in_rest": true,
         "mcp_public": false
     }
