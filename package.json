@@ -73,7 +73,7 @@
     "@preact/preset-vite": "^2.10.0",
     "@storybook/addon-a11y": "10.6.6",
     "@storybook/addon-docs": "10.6.6",
-    "@storybook/preact-vite": "10.6.6",
+    "@storybook/preact-vite": "11.1.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
