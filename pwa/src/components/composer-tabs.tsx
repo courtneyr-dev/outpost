@@ -86,7 +86,7 @@ export interface ComposerTabsProps {
 }
 
 const SHARE_REFUSED =
-	'';
+	"Another share arrived but wasn't kept, because two were already waiting. Choose below, then share it again.";
 const SHARE_UNREADABLE =
 	"Couldn't read the shared photos on this device, so this choice wasn't applied. Reload and try again.";
 const SHARE_READING = 'Still reading the shared photos. Try again in a moment.';
