@@ -180,10 +180,13 @@ async function audit( browser, origin, url, run ) {
 }
 
 // The manager page, with every sidebar group expanded so axe sees each item.
-async function auditManager( browser, url ) {
+// Storybook draws only the rows near the viewport, so the page is tall enough
+// for all of them, and the run fails if the sidebar shows fewer than index.json.
+const SIDEBAR_ENTRIES = '#storybook-explorer-menu :is([data-nodetype="story"], [data-nodetype="document"])';
+async function auditManager( browser, url, entries ) {
 	const fresh = [];
 	for ( const scheme of SCHEMES ) {
-		const context = await browser.newContext( { viewport: VIEWPORTS.desktop } );
+		const context = await browser.newContext( { viewport: { width: VIEWPORTS.desktop.width, height: 200 + entries * 60 } } );
 		const page = await context.newPage();
 		const errors = [];
 		page.on( 'pageerror', ( error ) => errors.push( `pageerror: ${ error.message.split( '\n' )[ 0 ] }` ) );
@@ -195,10 +198,13 @@ async function auditManager( browser, url ) {
 		try {
 			await page.emulateMedia( { colorScheme: scheme } );
 			await page.goto( url );
-			await page.waitForSelector( '#storybook-explorer-menu' );
-			for ( const button of await page.locator( '[data-action="expand-all"]' ).all() ) {
-				await button.click();
-			}
+			await page.waitForSelector( SIDEBAR_ENTRIES );
+			await page.keyboard.press( 'ControlOrMeta+Shift+ArrowDown' );
+			await page.waitForFunction(
+				( [ selector, total ] ) => document.querySelectorAll( selector ).length === total,
+				[ SIDEBAR_ENTRIES, entries ],
+				{ timeout: 20000 }
+			);
 			await page.waitForTimeout( SETTLE_MS );
 			const { violations } = await new AxeBuilder( { page } ).exclude( 'iframe' ).withTags( WCAG_TAGS ).analyze();
 			for ( const help of errors ) {
@@ -292,7 +298,7 @@ async function worker() {
 
 try {
 	await Promise.all( Array.from( { length: CONCURRENCY }, worker ) );
-	failures += await auditManager( browser, url );
+	failures += await auditManager( browser, url, Object.keys( index.entries ).length );
 	failures += await auditSignOutDocs( browser, url );
 } finally {
 	await browser.close();

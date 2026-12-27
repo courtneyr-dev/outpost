@@ -5,8 +5,8 @@
  * any ability output.
  *
  * - Schema: tests/fixtures/ability-surface.json holds each ability's
- *   input_schema, output_schema, readonly annotation, show_in_rest and
- *   meta.mcp.public. Any added or removed ability, or any byte change in
+ *   input_schema, output_schema, readonly and open_world annotations,
+ *   show_in_rest and meta.mcp.public. Any added or removed ability, or any byte change in
  *   the wp_json_encode() output, fails. GET /wp-abilities/v1/abilities/{name}
  *   must return the same schemas and metadata.
  * - Role matrix: MATRIX below is the expected result per role. The two
@@ -339,9 +339,86 @@ final class AbilitySurfaceTest extends TestCase {
 			$this->assertSame( wp_json_encode( $entry['input_schema'] ), wp_json_encode( $this->as_array( $data['input_schema'] ) ), "{$name} input_schema over REST" );
 			$this->assertSame( wp_json_encode( $entry['output_schema'] ), wp_json_encode( $this->as_array( $data['output_schema'] ) ), "{$name} output_schema over REST" );
 			$this->assertSame( $entry['readonly'], $data['meta']['annotations']['readonly'], "{$name} readonly over REST" );
+			$this->assertSame( $entry['open_world'], $data['meta']['annotations']['open_world'], "{$name} open_world over REST" );
 			$this->assertSame( $entry['show_in_rest'], $data['meta']['show_in_rest'], "{$name} show_in_rest over REST" );
 			$this->assertSame( $entry['mcp_public'], $data['meta']['mcp']['public'], "{$name} mcp.public over REST" );
 		}
+	}
+
+	/**
+	 * Run every ability for real and compare its `open_world` annotation with
+	 * what it did: an HTTP request, an email, or pings queued for cron.
+	 */
+	public function test_open_world_matches_what_each_ability_does(): void {
+		if ( ! $this->has_api() ) {
+			$this->assertFalse( function_exists( 'wp_get_abilities' ) );
+			return;
+		}
+
+		foreach ( self::SWITCHES as $option ) {
+			update_option( $option, true );
+		}
+		wp_set_current_user( self::$users['administrator'] );
+
+		// A link on its own line is what WordPress looks up for an embed.
+		$post_id = (int) wp_insert_post(
+			array(
+				'post_content' => "Photos from the walk\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n",
+				'post_status'  => 'publish',
+				'post_author'  => self::$users['author'],
+			)
+		);
+		$entry   = \Outpost_Manual_Share_Audit_Log::add_entry( $post_id, 'threads', \Outpost_Manual_Share_Audit_Log::STRATEGY_INTENT_URL );
+
+		self::$audit_ids[ $post_id ] = (string) $entry['id'];
+
+		$contacts = array();
+		$http     = static function ( $response, $args, $url ) use ( &$contacts ) {
+			$contacts[] = $url;
+			return new WP_Error( 'blocked', 'No requests in this test.' );
+		};
+		$mail     = static function () use ( &$contacts ): bool {
+			$contacts[] = 'email';
+			return true;
+		};
+		add_filter( 'pre_http_request', $http, 10, 3 );
+		add_filter( 'pre_wp_mail', $mail );
+
+		$declared = array();
+		$observed = array();
+		try {
+			foreach ( $this->outpost_abilities() as $name => $ability ) {
+				$inputs = array( $this->php_input( $name, $post_id, false ) );
+				if ( 'outpost/manual-share' === $name ) {
+					$inputs[] = array( 'device' => 'android' ) + $inputs[0];
+					$inputs[] = array( 'device' => 'ios' ) + $inputs[0];
+				}
+
+				$contacts = array();
+				wp_clear_scheduled_hook( 'do_pings' );
+				foreach ( $inputs as $input ) {
+					$result = $ability->execute( $input );
+					$this->assertIsArray( $result, "{$name} must run." );
+				}
+				if ( isset( self::SWITCHES[ $name ] ) ) {
+					$this->assertTrue( $result['written'], "{$name} must write for real." );
+				}
+				if ( false !== wp_next_scheduled( 'do_pings' ) ) {
+					$contacts[] = 'do_pings';
+				}
+
+				$declared[ $name ] = $ability->get_meta()['annotations']['open_world'] ?? null;
+				$observed[ $name ] = array() !== $contacts;
+			}
+		} finally {
+			remove_filter( 'pre_http_request', $http );
+			remove_filter( 'pre_wp_mail', $mail );
+			wp_clear_scheduled_hook( 'do_pings' );
+			wp_delete_post( $post_id, true );
+			unset( self::$audit_ids[ $post_id ] );
+		}
+
+		$this->assertSame( $observed, $declared );
 	}
 
 	/**
@@ -562,6 +639,7 @@ final class AbilitySurfaceTest extends TestCase {
 				'input_schema'  => $ability->get_input_schema(),
 				'output_schema' => $ability->get_output_schema(),
 				'readonly'      => $meta['annotations']['readonly'] ?? null,
+				'open_world'    => $meta['annotations']['open_world'] ?? null,
 				'show_in_rest'  => $meta['show_in_rest'] ?? null,
 				'mcp_public'    => $meta['mcp']['public'] ?? null,
 			);
