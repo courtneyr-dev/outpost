@@ -7,6 +7,10 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- All five abilities declare `open_world`, the annotation WordPress 7.3 adds, as false. None of them contacts another site: `outpost/manual-share` prepares a share for your device to send, and `outpost/capture-syndication` saves a link you give it.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
