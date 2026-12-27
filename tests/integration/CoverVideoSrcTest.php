@@ -69,16 +69,27 @@ final class CoverVideoSrcTest extends TestCase {
 		return $addresses;
 	}
 
+	/**
+	 * The cover block has had YouTube and Vimeo backgrounds since WordPress 7.0.
+	 * Older versions print no iframe for one. Ask the version, not the HTML:
+	 * from 7.0 on, a missing iframe or address has to fail.
+	 *
+	 * @return string[]
+	 */
+	private static function since_wordpress_7( string ...$addresses ): array {
+		return version_compare( get_bloginfo( 'version' ), '7.0', '>=' ) ? $addresses : array();
+	}
+
 	public function test_a_video_cover_keeps_its_address(): void {
 		$this->assertSame(
-			array( 'https://www.youtube.com/embed/dQw4w9WgXcQ' ),
+			self::since_wordpress_7( 'https://www.youtube.com/embed/dQw4w9WgXcQ' ),
 			self::iframe_addresses( $this->syndicated_html( self::cover( self::YOUTUBE ) ) )
 		);
 	}
 
 	public function test_a_video_cover_inside_another_keeps_both_addresses(): void {
 		$this->assertSame(
-			array( 'https://www.youtube.com/embed/dQw4w9WgXcQ', 'https://player.vimeo.com/video/76979871' ),
+			self::since_wordpress_7( 'https://www.youtube.com/embed/dQw4w9WgXcQ', 'https://player.vimeo.com/video/76979871' ),
 			self::iframe_addresses( $this->syndicated_html( self::cover( self::YOUTUBE, self::cover( self::VIMEO ) ) ) )
 		);
 	}
