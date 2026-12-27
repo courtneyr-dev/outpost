@@ -12,6 +12,7 @@
  * Routing rule per the C5e design defaults:
  *
  *   - text + url   → Reply tab (target = url, content = text)
+ *   - variant      → Reply tab, that variant (bookmarklets; also name = title)
  *   - url only     → Reply tab (target = url)
  *   - text only    → Post tab, Note variant (content = text)
  *   - title + text → Post tab, Article variant (name = title, content = text)
@@ -234,6 +235,7 @@ function safe_session_remove(key: string): void {
  *   - `mode=note` (auto)            → tab: note (variant 'note')
  *   - `mode=reply` (auto)           → tab: reply
  *   - `picker=reply` + `default=X`  → tab: reply with X as initial variant
+ *                                     (a bookmarklet adds title and text)
  *   - `mode=photo&shared=photos`    → tab: photo, with the shared pictures
  *                                     waiting in the share inbox (share-inbox.ts)
  */
@@ -271,6 +273,7 @@ export function parse_dispatch_params(search: string): ShareTargetData | null {
 		return {
 			tab: 'reply',
 			...(reply_variant ? { replyVariant: reply_variant } : {}),
+			...(title ? { title } : {}),
 			...(text ? { content: text } : {}),
 			...(url ? { url } : {}),
 			...(source_id ? { sourceId: source_id } : {}),
@@ -377,6 +380,8 @@ export function parse_share_target(search: string): ShareTargetData | null {
 		return {
 			tab: 'reply',
 			...(reply_variant ? { replyVariant: reply_variant } : {}),
+			// Only a bookmarklet names a variant; a phone share keeps its title out.
+			...(reply_variant && title ? { title } : {}),
 			...(text ? { content: text } : {}),
 			url,
 		};

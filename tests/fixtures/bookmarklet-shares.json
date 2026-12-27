@@ -1,0 +1,30 @@
+{
+	"page": {
+		"url": "https://example.com/a%20b?x=1&y=2#part",
+		"title": "Tea & cake – 100% \"good\"",
+		"selection": "First line,\nsecond line."
+	},
+	"text": "First line, second line.",
+	"shares": [
+		{
+			"variant": "reply",
+			"request": "variant=reply&url=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%26y%3D2%23part&title=Tea%20%26%20cake%20%E2%80%93%20100%25%20%22good%22&text=First%20line%2C%0Asecond%20line.",
+			"redirect": "picker=reply&default=reply&url=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%26y%3D2%23part&title=Tea%20%26%20cake%20%E2%80%93%20100%25%20%22good%22&text=First%20line%2C%20second%20line."
+		},
+		{
+			"variant": "like",
+			"request": "variant=like&url=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%26y%3D2%23part&title=Tea%20%26%20cake%20%E2%80%93%20100%25%20%22good%22&text=First%20line%2C%0Asecond%20line.",
+			"redirect": "picker=reply&default=like&url=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%26y%3D2%23part&title=Tea%20%26%20cake%20%E2%80%93%20100%25%20%22good%22&text=First%20line%2C%20second%20line."
+		},
+		{
+			"variant": "repost",
+			"request": "variant=repost&url=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%26y%3D2%23part&title=Tea%20%26%20cake%20%E2%80%93%20100%25%20%22good%22&text=First%20line%2C%0Asecond%20line.",
+			"redirect": "picker=reply&default=repost&url=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%26y%3D2%23part&title=Tea%20%26%20cake%20%E2%80%93%20100%25%20%22good%22&text=First%20line%2C%20second%20line."
+		},
+		{
+			"variant": "bookmark",
+			"request": "variant=bookmark&url=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%26y%3D2%23part&title=Tea%20%26%20cake%20%E2%80%93%20100%25%20%22good%22&text=First%20line%2C%0Asecond%20line.",
+			"redirect": "picker=reply&default=bookmark&url=https%3A%2F%2Fexample.com%2Fa%2520b%3Fx%3D1%26y%3D2%23part&title=Tea%20%26%20cake%20%E2%80%93%20100%25%20%22good%22&text=First%20line%2C%20second%20line."
+		}
+	]
+}

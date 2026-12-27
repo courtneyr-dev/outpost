@@ -466,4 +466,31 @@ final class ShareTargetDispatchTest extends TestCase {
 		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
 		$this->assertStringContainsString( 'https://example.com/a%20b', implode( ' ', array_filter( $query, 'is_string' ) ) );
 	}
+
+	/**
+	 * Real core here, no mocks: each bookmarklet's query becomes the composer
+	 * query that pwa/src/lib/bookmarklet-share.test.tsx reads.
+	 *
+	 * @dataProvider bookmarklet_shares
+	 */
+	public function test_bookmarklet_share_carries_its_type_address_title_and_selection( string $request, string $redirect ): void {
+		parse_str( $request, $_GET );
+		Outpost_Share_Target_Controller::handle_request();
+
+		$this->assertCount( 1, $this->captured_redirects );
+		$this->assertSame( 303, $this->captured_redirects[0]['status'] );
+		$this->assertSame( home_url( '/post/' ) . '?' . $redirect, $this->captured_redirects[0]['url'] );
+	}
+
+	/**
+	 * @return array<string, array{0:string, 1:string}> bookmarklet query, composer query
+	 */
+	public function bookmarklet_shares(): array {
+		$fixture = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/bookmarklet-shares.json' ), true );
+		$cases   = array();
+		foreach ( $fixture['shares'] as $share ) {
+			$cases[ $share['variant'] ] = array( $share['request'], $share['redirect'] );
+		}
+		return $cases;
+	}
 }
