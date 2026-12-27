@@ -10,7 +10,7 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render } from 'preact';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookmarkletList } from '../components/bookmarklet-list';
 import { ReplyMode } from '../components/modes/reply-mode';
 import {
@@ -81,8 +81,8 @@ describe.each(shares)('the $variant bookmarklet', ({ variant, request, redirect 
 			url: page.url,
 		});
 
-		// Through sessionStorage and the review, as when a person signs in
-		// or reloads before choosing "Use shared content".
+		// Through sessionStorage and the review, as when a person reloads
+		// before choosing "Use shared content". Signing in discards the share.
 		stash_share_target(share!);
 		const held = hold_share_for_review();
 		expect(held.shares).toEqual([share]);
@@ -99,6 +99,29 @@ describe.each(shares)('the $variant bookmarklet', ({ variant, request, redirect 
 		expect(field('outpost-reply-target')).toBe(page.url);
 		expect(field('outpost-reply-title')).toBe(page.title);
 		expect(field('outpost-reply-content')).toBe(text);
+	});
+
+	it('leaves nothing from the page in the form after an offline save', async () => {
+		stash_share_target(parse_dispatch_params('?' + redirect)!);
+		release_held_share(hold_share_for_review().epoch);
+		render(
+			<ReplyMode
+				token={{ accessToken: 't', tokenType: 'Bearer', scope: 'create', me: 'https://example.test/', storedAt: 0 }}
+				micropubEnv={{
+					fetch: async (_input, init) => {
+						if (init?.method === 'POST') throw new TypeError('Failed to fetch');
+						return new Response('', { headers: { Link: '<https://example.test/mp>; rel="micropub"' } });
+					},
+				}}
+			/>,
+			root,
+		);
+		expect(field('outpost-reply-title')).toBe(page.title);
+		root.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+		await vi.waitFor(() => expect(field('outpost-reply-target')).toBe(''), { timeout: 5000 });
+		expect(field('outpost-reply-title')).toBe('');
+		expect(field('outpost-reply-content')).toBe('');
 	});
 
 	it('keeps the title when the cached app reads the bookmarklet query offline', () => {
