@@ -73,6 +73,15 @@ jobs:
             PHPUnit (PHP 8.4)
             TypeScript + Vitest + build smoke
             Integration suite (wp-env + WireMock)
+            Composer audit
+            Daymark receipts (wp-env + Daymark 0.23.0)
+            Dependency review
+            Game flows (mobile, PWA, keyboard, screen reader)
+            Minimum runtime (PHP 8.2, WP 6.5)
+            PHPUnit (PHP 8.5)
+            PHPUnit (PHP 8.6)
+            Plugin Check (distribution copy)
+            Translation strings
         run: |
           clean=0; missing=""; waiting=""
           for _ in $(seq 1 90); do
