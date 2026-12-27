@@ -257,7 +257,7 @@ final class Outpost_Manual_Share_Controller {
 			return new WP_Error(
 				'unknown_platform_id',
 				sprintf(
-					/* translators: %s: platform id supplied by the client. */
+					/* translators: %s: platform id supplied by the caller. */
 					__( 'Unknown manual-share platform: %s', 'outpost-mobile-publishing' ),
 					$platform_id
 				),
