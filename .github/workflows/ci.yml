@@ -531,6 +531,12 @@ jobs:
             exit 1
           fi
 
+      # wp-env runs its development site, on port 8888, on the same WordPress.
+      - name: Use the Outpost sidebar in the block editor
+        run: |
+          npx playwright install --with-deps chromium
+          node tests/minimum-editor.mjs http://localhost:8888 "$MIN_WP"
+
       - name: Run integration suite
         # npm run test:integration with a JUnit log. wp-env passes everything
         # after its own -- to the container; composer's -- hands the flag to
