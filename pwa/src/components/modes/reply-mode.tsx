@@ -410,6 +410,7 @@ export function ReplyMode({ token, micropubEnv, composerConfig, onSignInExpired 
 			if (result.kind === 'queued') {
 				setStatus({ kind: 'queued' });
 				setContent('');
+				setTitle('');
 				setTargetUrl('');
 				setPreview(null);
 				resetMoreValues();

@@ -16,6 +16,9 @@ namespace Outpost\Tests\Unit;
 
 use Outpost\Tests\Helpers\CoreSanitizerMocks;
 use Outpost_Share_Target_Controller;
+use Outpost_Source_Detector;
+use Outpost_Source_Registry;
+use Outpost_Source_YouTube;
 use WP_Mock;
 use WP_Mock\Tools\TestCase;
 
@@ -102,6 +105,9 @@ final class ShareTargetControllerTest extends TestCase {
 	 */
 	private function mock_core_sanitizers(): void {
 		CoreSanitizerMocks::register();
+		WP_Mock::userFunction( 'sanitize_key' )->andReturnUsing(
+			static fn( $key ) => is_scalar( $key ) ? (string) preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) ) : ''
+		);
 		WP_Mock::userFunction( 'is_user_logged_in' )->andReturn( false );
 		WP_Mock::userFunction( 'home_url' )->andReturn( 'https://site.test' );
 		WP_Mock::userFunction( 'wp_parse_url' )->andReturnUsing( static fn( $url ) => parse_url( $url ) );
@@ -288,5 +294,156 @@ final class ShareTargetControllerTest extends TestCase {
 		Outpost_Share_Target_Controller::handle_request();
 
 		$this->assertSame( 'https://example.com/a%20b', $this->redirected_url_param() );
+	}
+
+	/**
+	 * The query a share redirects to the composer with.
+	 *
+	 * @param array<string, mixed> $query What /post/share-target was opened with.
+	 */
+	private function redirect_query_for( array $query ): string {
+		$this->redirects = array();
+		$_GET            = $query;
+		Outpost_Share_Target_Controller::handle_request();
+		$this->assertCount( 1, $this->redirects, 'Expected exactly one redirect.' );
+		$this->assertSame( 303, $this->redirects[0][1] );
+		return (string) parse_url( $this->redirects[0][0], PHP_URL_QUERY );
+	}
+
+	/**
+	 * The same file drives pwa/src/lib/bookmarklet-share.test.tsx, which
+	 * checks what the composer makes of each redirect.
+	 *
+	 * @return array<string, array{0:string, 1:string}> bookmarklet query, composer query
+	 */
+	public function bookmarklet_shares(): array {
+		$fixture = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/bookmarklet-shares.json' ), true );
+		$cases   = array();
+		foreach ( $fixture['shares'] as $share ) {
+			$cases[ $share['variant'] ] = array( $share['request'], $share['redirect'] );
+		}
+		return $cases;
+	}
+
+	/**
+	 * @dataProvider bookmarklet_shares
+	 */
+	public function test_bookmarklet_share_carries_its_type_address_title_and_selection( string $request, string $redirect ): void {
+		$this->mock_core_sanitizers();
+		parse_str( $request, $query );
+
+		$this->assertSame( $redirect, $this->redirect_query_for( $query ) );
+	}
+
+	public function test_a_bookmarklet_type_wins_over_the_tab_a_source_would_choose(): void {
+		$this->mock_core_sanitizers();
+		$url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+		Outpost_Source_Registry::reset_for_tests();
+		Outpost_Source_Detector::reset_cache_for_tests();
+		Outpost_Source_Registry::register( new Outpost_Source_YouTube() );
+		Outpost_Source_Registry::mark_bootstrapped_for_tests();
+
+		try {
+			$this->assertStringStartsWith( 'mode=watch&source=youtube&', $this->redirect_query_for( array( 'url' => $url ) ) );
+			$this->assertStringStartsWith(
+				'picker=reply&default=like&',
+				$this->redirect_query_for(
+					array(
+						'url'     => $url,
+						'variant' => 'like',
+					)
+				)
+			);
+		} finally {
+			Outpost_Source_Registry::reset_for_tests();
+			Outpost_Source_Detector::reset_cache_for_tests();
+		}
+	}
+
+	/**
+	 * @return array<string, array{0:mixed}>
+	 */
+	public function unknown_variants(): array {
+		return array(
+			'missing'               => array( null ),
+			'empty'                 => array( '' ),
+			'no bookmarklet for it' => array( 'rsvp' ),
+			'markup'                => array( 'like"><script>' ),
+			'array'                 => array( array( 'like' ) ),
+		);
+	}
+
+	/**
+	 * Phone share sheets never send a variant. Their redirect stays the one
+	 * the source chooses, with no title or text added.
+	 *
+	 * @dataProvider unknown_variants
+	 * @param mixed $variant Raw variant field.
+	 */
+	public function test_a_share_without_a_known_type_keeps_the_source_redirect( $variant ): void {
+		$this->mock_core_sanitizers();
+		$share = array(
+			'url'     => 'https://example.com/page',
+			'title'   => 'A page',
+			'text'    => 'A quote',
+			'variant' => $variant,
+		);
+
+		$this->assertSame(
+			'picker=reply&default=bookmark&source=unknown&url=https%3A%2F%2Fexample.com%2Fpage',
+			$this->redirect_query_for( array_filter( $share, static fn( $value ) => null !== $value ) )
+		);
+	}
+
+	public function test_a_bookmarklet_never_targets_a_link_inside_the_selection(): void {
+		// The page's own address is too long to use, and the selection holds
+		// another page's link. "Like" was meant for the page, not that link.
+		$this->mock_core_sanitizers();
+		$query = $this->redirect_query_for(
+			array(
+				'variant' => 'like',
+				'url'     => 'https://example.com/' . str_repeat( 'a', 2048 ),
+				'title'   => 'A page',
+				'text'    => 'See https://other.example/post for more',
+			)
+		);
+
+		$this->assertStringNotContainsString( 'default=like', $query );
+	}
+
+	/**
+	 * @return array<string, array{0:string, 1:bool}> page address, whether the title and text still fit
+	 */
+	public function long_bookmarklet_shares(): array {
+		return array(
+			'short address'                => array( 'https://example.com/page', true ),
+			'address that fills the query' => array( 'https://example.com/?' . str_repeat( '&', 2020 ), false ),
+		);
+	}
+
+	/**
+	 * @dataProvider long_bookmarklet_shares
+	 */
+	public function test_long_bookmarklet_shares_stay_within_the_query_limit( string $url, bool $text_fits ): void {
+		$this->mock_core_sanitizers();
+		$query = $this->redirect_query_for(
+			array(
+				'variant' => 'repost',
+				'url'     => $url,
+				'title'   => str_repeat( 'é', 3000 ),
+				'text'    => str_repeat( '日', 4000 ),
+			)
+		);
+		parse_str( $query, $sent );
+
+		$this->assertSame( $url, $sent['url'] ?? null, 'The address is never cut.' );
+		$this->assertSame( 'repost', $sent['default'] ?? null );
+		if ( ! $text_fits ) {
+			$this->assertSame( array( 'picker', 'default', 'url' ), array_keys( $sent ), 'No room is left for the title or text.' );
+		} else {
+			$this->assertLessThanOrEqual( Outpost_Share_Target_Controller::NOTE_QUERY_MAX_BYTES, strlen( $query ) );
+			$this->assertMatchesRegularExpression( '/^é+$/u', $sent['title'] );
+			$this->assertMatchesRegularExpression( '/^日+$/u', $sent['text'] );
+		}
 	}
 }
