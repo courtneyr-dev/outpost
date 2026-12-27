@@ -7,6 +7,10 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- All five abilities declare `open_world`, the annotation WordPress 7.3 adds, as false. None of them contacts another site: `outpost/manual-share` prepares a share for your device to send, and `outpost/capture-syndication` saves a link you give it.
+
 ### Fixed
 
 - The four bookmarklet cards on the Outpost admin screen can be translated. Their names (Reply, Like, Repost, Bookmark) and descriptions stayed in English in every language.
