@@ -80,6 +80,8 @@ final class Outpost_Sidebar_Assets {
 			return;
 		}
 
+		self::register_jsx_runtime();
+
 		wp_enqueue_script(
 			self::HANDLE,
 			$plugin_url . self::BUILD_JS,
@@ -99,6 +101,29 @@ final class Outpost_Sidebar_Assets {
 				(string) $asset['version']
 			);
 		}
+	}
+
+	/**
+	 * Supply react-jsx-runtime where WordPress doesn't.
+	 *
+	 * The bundle depends on it, WordPress added it in 6.6, and WordPress
+	 * leaves out a script whose dependency isn't registered.
+	 */
+	private static function register_jsx_runtime(): void {
+		if ( wp_script_is( 'react-jsx-runtime', 'registered' ) ) {
+			return;
+		}
+
+		wp_register_script( 'react-jsx-runtime', false, array( 'react' ), OUTPOST_VERSION, true );
+		wp_add_inline_script(
+			'react-jsx-runtime',
+			'window.ReactJSXRuntime = ( function ( React ) {
+				function jsx( type, props, key ) {
+					return React.createElement( type, undefined === key ? props : Object.assign( { key: key }, props ) );
+				}
+				return { Fragment: React.Fragment, jsx: jsx, jsxs: jsx };
+			} )( window.React );'
+		);
 	}
 
 	/**
