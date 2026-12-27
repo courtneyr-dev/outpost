@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-27T00:08:40+00:00\n"
+"POT-Creation-Date: 2026-12-27T12:13:05+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: outpost-mobile-publishing\n"
@@ -43,7 +43,7 @@ msgstr ""
 #: includes/class-admin-page.php:50
 #: includes/class-admin-page.php:51
 #: includes/class-admin-page.php:80
-#: includes/class-admin-page.php:248
+#: includes/class-admin-page.php:255
 #: includes/integrations/class-outpost-daymark-choices.php:222
 #: includes/integrations/class-outpost-daymark-choices.php:338
 #: build/index.js:3
@@ -235,7 +235,7 @@ msgstr ""
 #: includes/admin/class-appearance-settings-page.php:74
 #: includes/admin/class-ios-shortcut-settings-page.php:122
 #: includes/admin/class-outpost-oauth-settings-page.php:52
-#: includes/class-admin-page.php:241
+#: includes/class-admin-page.php:248
 msgid "You do not have permission to access this page."
 msgstr ""
 
@@ -668,153 +668,153 @@ msgstr ""
 msgid "Application passwords are not available on this site."
 msgstr ""
 
-#: includes/class-admin-page.php:189
+#: includes/class-admin-page.php:192
 msgid "Copied!"
 msgstr ""
 
-#: includes/class-admin-page.php:221
+#: includes/class-admin-page.php:228
 msgctxt "bookmarklet name"
 msgid "Reply"
 msgstr ""
 
-#: includes/class-admin-page.php:222
+#: includes/class-admin-page.php:229
 msgid "Post a reply that links back to the source page (in-reply-to)."
 msgstr ""
 
-#: includes/class-admin-page.php:225
+#: includes/class-admin-page.php:232
 msgctxt "bookmarklet name"
 msgid "Like"
 msgstr ""
 
-#: includes/class-admin-page.php:226
+#: includes/class-admin-page.php:233
 msgid "Post a like with the source page as the like-of target."
 msgstr ""
 
-#: includes/class-admin-page.php:229
+#: includes/class-admin-page.php:236
 msgctxt "bookmarklet name"
 msgid "Repost"
 msgstr ""
 
-#: includes/class-admin-page.php:230
+#: includes/class-admin-page.php:237
 msgid "Post a repost with the source page as the repost-of target."
 msgstr ""
 
-#: includes/class-admin-page.php:233
+#: includes/class-admin-page.php:240
 msgctxt "bookmarklet name"
 msgid "Bookmark"
 msgstr ""
 
-#: includes/class-admin-page.php:234
+#: includes/class-admin-page.php:241
 msgid "Save the source page as a bookmark with optional commentary."
 msgstr ""
 
 #. translators: %s: composer URL
-#: includes/class-admin-page.php:253
+#: includes/class-admin-page.php:260
 #, php-format
 msgid "Composer lives at %s. Sign in there with IndieAuth, then start posting."
 msgstr ""
 
-#: includes/class-admin-page.php:259
+#: includes/class-admin-page.php:266
 msgid "On your phone (recommended)"
 msgstr ""
 
-#: includes/class-admin-page.php:262
+#: includes/class-admin-page.php:269
 msgid "On mobile the share sheet beats bookmarklets. Install Outpost once, then any app with a Share button can send pages straight to the composer."
 msgstr ""
 
 #. translators: %s: composer URL link
-#: includes/class-admin-page.php:273
+#: includes/class-admin-page.php:280
 #, php-format
 msgid "Open %s in Safari (iPhone) or Chrome (Android)."
 msgstr ""
 
-#: includes/class-admin-page.php:279
+#: includes/class-admin-page.php:286
 msgid "iPhone:"
 msgstr ""
 
-#: includes/class-admin-page.php:281
+#: includes/class-admin-page.php:288
 msgid "tap the Share button, scroll, tap \"Add to Home Screen.\" Outpost appears as an app icon."
 msgstr ""
 
-#: includes/class-admin-page.php:288
+#: includes/class-admin-page.php:295
 msgid "Android:"
 msgstr ""
 
-#: includes/class-admin-page.php:290
+#: includes/class-admin-page.php:297
 msgid "tap the menu (⋮), then \"Install app\" or \"Add to Home screen.\""
 msgstr ""
 
-#: includes/class-admin-page.php:298
+#: includes/class-admin-page.php:305
 msgid "On supported Android browsers, tap Share → Outpost to review the shared page. iPhone sharing requires a compatible Shortcut. Outpost has no published Shortcut installer yet."
 msgstr ""
 
-#: includes/class-admin-page.php:306
+#: includes/class-admin-page.php:313
 msgid "Bookmarklets"
 msgstr ""
 
-#: includes/class-admin-page.php:309
+#: includes/class-admin-page.php:316
 msgid "Pick a Reply variant. On desktop, drag the button to your bookmarks bar. On mobile, long-press the button and choose \"Add Bookmark.\" Tap the saved bookmark from any page to compose a reply against that page."
 msgstr ""
 
 #. translators: %s: variant label, e.g. "Reply"
-#: includes/class-admin-page.php:331
+#: includes/class-admin-page.php:338
 #, php-format
 msgid "Outpost: %s"
 msgstr ""
 
 #. translators: %s: variant label, e.g. "Reply"
-#: includes/class-admin-page.php:345
+#: includes/class-admin-page.php:352
 #, php-format
 msgid "Drag or long-press: %s"
 msgstr ""
 
-#: includes/class-admin-page.php:353
+#: includes/class-admin-page.php:360
 msgid "Copy source"
 msgstr ""
 
-#: includes/class-admin-page.php:356
+#: includes/class-admin-page.php:363
 msgid "Show source"
 msgstr ""
 
 #. translators: %s: variant label, e.g. "Reply"
-#: includes/class-admin-page.php:360
+#: includes/class-admin-page.php:367
 #, php-format
 msgid "Bookmarklet source: %s"
 msgstr ""
 
-#: includes/class-admin-page.php:376
+#: includes/class-admin-page.php:383
 msgid "How it works"
 msgstr ""
 
-#: includes/class-admin-page.php:379
+#: includes/class-admin-page.php:386
 msgid "Desktop:"
 msgstr ""
 
-#: includes/class-admin-page.php:380
+#: includes/class-admin-page.php:387
 msgid "drag the colored button to your bookmarks bar. Click it from any page."
 msgstr ""
 
-#: includes/class-admin-page.php:383
+#: includes/class-admin-page.php:390
 msgid "iPhone Safari:"
 msgstr ""
 
-#: includes/class-admin-page.php:384
+#: includes/class-admin-page.php:391
 msgid "long-press the button, choose \"Add Bookmark.\" Later, tap the bookmarks icon, find the saved bookmark, tap to run on the current page."
 msgstr ""
 
-#: includes/class-admin-page.php:387
+#: includes/class-admin-page.php:394
 msgid "Android Chrome:"
 msgstr ""
 
-#: includes/class-admin-page.php:388
+#: includes/class-admin-page.php:395
 msgid "long-press the button, choose \"Copy link,\" then save it as a bookmark from the menu."
 msgstr ""
 
-#: includes/class-admin-page.php:391
+#: includes/class-admin-page.php:398
 msgid "Either way, the page URL, title, and any text you had selected get sent to Outpost with the right variant pre-selected."
 msgstr ""
 
-#: includes/class-admin-page.php:398
+#: includes/class-admin-page.php:405
 #: includes/settings/class-outpost-settings-page.php:56
 msgid "Settings"
 msgstr ""

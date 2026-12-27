@@ -16,6 +16,9 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The four bookmarklet cards on the Outpost admin screen can be translated. Their names (Reply, Like, Repost, Bookmark) and descriptions stayed in English in every language.
 - A cover block with a YouTube or Vimeo background keeps its video in the copy sent to Kit and Beehiiv. On WordPress 7.2 the video's address was missing.
 - The Outpost sidebar and the pending syndication reminder appear in the block editor on WordPress 6.5. Their script needs `react-jsx-runtime`, which WordPress added in 6.6, so WordPress 6.5 left the script out.
+- The Reply, Like and Repost bookmarklets open the composer with their own type selected, and the page's title and selected text arrive with its address. All of them opened as Bookmark with only the address.
+- "Copy source" on the Outpost admin screen goes back to its label after two quick clicks. It stayed on "Copied!" until the page was reloaded.
+- The Reply form clears its title after a post is saved offline. The old title stayed in the form and went out with the next post.
 
 ## [1.1.0] - 2026-12-10
 

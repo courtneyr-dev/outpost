@@ -42,6 +42,8 @@ final class Outpost_Share_Target_Controller {
 	/** Most encoded bytes of the shared title in that query. */
 	private const NOTE_TITLE_MAX_BYTES = 1000;
 
+	/** Post types a bookmarklet can ask for (Outpost_Admin_Page and the About tab build them). */
+	private const BOOKMARKLET_VARIANTS = array( 'reply', 'like', 'repost', 'bookmark' );
 
 	/**
 	 * Handle the inbound share-target request. Called from
@@ -76,6 +78,14 @@ final class Outpost_Share_Target_Controller {
 			return;
 		}
 
+		// A bookmarklet names the post type itself, so the source doesn't get
+		// to choose. Only when the page's own address arrived: a link found in
+		// the title or selection is some other page.
+		if ( '' !== $payload['variant'] && $url === $payload['url'] ) {
+			self::redirect( self::build_bookmarklet_redirect( $payload ) );
+			return;
+		}
+
 		$context  = self::build_context();
 		$decision = Outpost_Source_Detector::dispatch( $url, $context );
 
@@ -89,7 +99,10 @@ final class Outpost_Share_Target_Controller {
 	 * accept both shapes and merge GET + POST so the controller is
 	 * agnostic to which level the browser uses.
 	 *
-	 * @return array{title:string, text:string, url:string}
+	 * `variant` comes only from Outpost's bookmarklets, in the query string.
+	 * Anything but one of their four types reads as ''.
+	 *
+	 * @return array{title:string, text:string, url:string, variant:string}
 	 */
 	private static function read_payload(): array {
 		// Each field is sanitized in the expression that reads it: POST when it
@@ -103,20 +116,22 @@ final class Outpost_Share_Target_Controller {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended,WordPress.Security.NonceVerification.Missing -- Web Share Target spec: nonces don't apply to OS-initiated share intents.
 		// Plugin Check doesn't know these two sanitizers, so each read below
 		// carries its own InputNotSanitized ignore naming the one that runs.
-		$title = isset( $_POST['title'] ) && is_string( $_POST['title'] ) && '' !== $_POST['title']
+		$title   = isset( $_POST['title'] ) && is_string( $_POST['title'] ) && '' !== $_POST['title']
 			? Outpost_Source_Detector::sanitize_shared_text( wp_unslash( $_POST['title'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by sanitize_shared_text().
 			: ( isset( $_GET['title'] ) ? Outpost_Source_Detector::sanitize_shared_text( wp_unslash( $_GET['title'] ) ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by sanitize_shared_text().
-		$text  = isset( $_POST['text'] ) && is_string( $_POST['text'] ) && '' !== $_POST['text']
+		$text    = isset( $_POST['text'] ) && is_string( $_POST['text'] ) && '' !== $_POST['text']
 			? Outpost_Source_Detector::sanitize_shared_text( wp_unslash( $_POST['text'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by sanitize_shared_text().
 			: ( isset( $_GET['text'] ) ? Outpost_Source_Detector::sanitize_shared_text( wp_unslash( $_GET['text'] ) ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by sanitize_shared_text().
-		$url   = isset( $_POST['url'] ) && is_string( $_POST['url'] ) && '' !== $_POST['url']
+		$url     = isset( $_POST['url'] ) && is_string( $_POST['url'] ) && '' !== $_POST['url']
 			? Outpost_Source_Detector::sanitize_shared_url_field( wp_unslash( $_POST['url'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by sanitize_shared_url_field().
 			: ( isset( $_GET['url'] ) ? Outpost_Source_Detector::sanitize_shared_url_field( wp_unslash( $_GET['url'] ) ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by sanitize_shared_url_field().
+		$variant = isset( $_GET['variant'] ) && is_string( $_GET['variant'] ) ? sanitize_key( wp_unslash( $_GET['variant'] ) ) : '';
 		// phpcs:enable
 		return array(
-			'title' => $title,
-			'text'  => $text,
-			'url'   => $url,
+			'title'   => $title,
+			'text'    => $text,
+			'url'     => $url,
+			'variant' => in_array( $variant, self::BOOKMARKLET_VARIANTS, true ) ? $variant : '',
 		);
 	}
 
@@ -196,25 +211,52 @@ final class Outpost_Share_Target_Controller {
 	 * @return string
 	 */
 	private static function build_note_redirect( array $payload ): string {
+		return Outpost_Source_Detector::COMPOSER_PATH . '?' . self::build_query( array( 'mode' => 'note' ), $payload );
+	}
+
+	/**
+	 * Build a redirect URL for a bookmarklet: the Reply tab with the asked-for
+	 * type, the page's address, its title and the selected text.
+	 *
+	 * @param array<string,string> $payload The share payload, with a known variant.
+	 * @return string
+	 */
+	private static function build_bookmarklet_redirect( array $payload ): string {
 		$args = array(
-			'mode' => 'note',
+			'picker'  => 'reply',
+			'default' => $payload['variant'],
+			'url'     => $payload['url'],
 		);
-		// One encoded-byte budget for the whole query (T10-S4-18): the title
-		// gets at most NOTE_TITLE_MAX_BYTES, the text the rest, each cut at
-		// a whole character so the composer gets valid UTF-8.
-		$budget = self::NOTE_QUERY_MAX_BYTES - strlen( 'mode=note&title=&text=' );
-		if ( ! empty( $payload['title'] ) ) {
-			$args['title'] = self::fit_encoded( (string) $payload['title'], min( self::NOTE_TITLE_MAX_BYTES, $budget ) );
-			$budget       -= strlen( rawurlencode( $args['title'] ) );
-		}
-		if ( ! empty( $payload['text'] ) ) {
-			$args['text'] = self::fit_encoded( (string) $payload['text'], $budget );
-		}
+		return home_url( Outpost_Source_Detector::COMPOSER_PATH ) . '?' . self::build_query( $args, $payload );
+	}
+
+	/**
+	 * Encode $args, then the shared title and text in what room is left.
+	 *
+	 * One encoded-byte budget covers the whole query (T10-S4-18): the title
+	 * gets at most NOTE_TITLE_MAX_BYTES, the text the rest, each cut at a
+	 * whole character so the composer gets valid UTF-8. $args are never cut;
+	 * a long address can leave no room for the title or text.
+	 *
+	 * @param array<string,string> $args    Query args to send whole.
+	 * @param array<string,string> $payload The share payload.
+	 * @return string
+	 */
+	private static function build_query( array $args, array $payload ): string {
 		$query = array();
 		foreach ( $args as $key => $value ) {
-			$query[] = rawurlencode( (string) $key ) . '=' . rawurlencode( (string) $value );
+			$query[] = rawurlencode( $key ) . '=' . rawurlencode( $value );
 		}
-		return Outpost_Source_Detector::COMPOSER_PATH . '?' . implode( '&', $query );
+		$budget = self::NOTE_QUERY_MAX_BYTES - strlen( implode( '&', $query ) . '&title=&text=' );
+		$title  = rawurlencode( self::fit_encoded( $payload['title'], min( self::NOTE_TITLE_MAX_BYTES, $budget ) ) );
+		$text   = rawurlencode( self::fit_encoded( $payload['text'], $budget - strlen( $title ) ) );
+		if ( ! empty( $title ) ) {
+			$query[] = 'title=' . $title;
+		}
+		if ( ! empty( $text ) ) {
+			$query[] = 'text=' . $text;
+		}
+		return implode( '&', $query );
 	}
 
 	/**

@@ -176,6 +176,7 @@ final class Outpost_Admin_Page {
 	private static function inline_js(): string {
 		return '
 			( function () {
+				var copied = new Map();
 				document.addEventListener( "click", function ( event ) {
 					var trigger = event.target && event.target.closest && event.target.closest( "[data-outpost-copy-source]" );
 					if ( ! trigger ) return;
@@ -185,11 +186,17 @@ final class Outpost_Admin_Page {
 					event.preventDefault();
 					var text = source.value;
 					var done = function () {
-						var original = trigger.textContent;
+						var earlier = copied.get( trigger );
+						if ( earlier ) clearTimeout( earlier.timer );
+						var label = earlier ? earlier.label : trigger.textContent;
 						trigger.textContent = "' . esc_js( __( 'Copied!', 'outpost-mobile-publishing' ) ) . '";
-						setTimeout( function () {
-							trigger.textContent = original;
-						}, 1500 );
+						copied.set( trigger, {
+							label: label,
+							timer: setTimeout( function () {
+								copied.delete( trigger );
+								trigger.textContent = label;
+							}, 1500 )
+						} );
 					};
 					if ( navigator.clipboard && navigator.clipboard.writeText ) {
 						navigator.clipboard.writeText( text ).then( done, function () {
