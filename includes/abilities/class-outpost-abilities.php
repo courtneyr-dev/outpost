@@ -625,7 +625,7 @@ final class Outpost_Abilities {
 	/**
 	 * Shared metadata for public, read-only abilities.
 	 *
-	 * @return array{show_in_rest: bool, annotations: array{readonly: bool, destructive: bool, idempotent: bool}, mcp: array{public: bool}}
+	 * @return array{show_in_rest: bool, annotations: array{readonly: bool, destructive: bool, idempotent: bool, open_world: bool}, mcp: array{public: bool}}
 	 */
 	private static function read_meta(): array {
 		return array(
@@ -634,15 +634,17 @@ final class Outpost_Abilities {
 				'readonly'    => true,
 				'destructive' => false,
 				'idempotent'  => true,
+				'open_world'  => false,
 			),
 			'mcp'          => array( 'public' => true ),
 		);
 	}
 
 	/**
-	 * Shared metadata for switched write abilities.
+	 * Shared metadata for switched write abilities. Both write only to the
+	 * post's own meta; the person's device sends the share, not this site.
 	 *
-	 * @return array{show_in_rest: bool, annotations: array{readonly: bool, destructive: bool, idempotent: bool}, mcp: array{public: bool}}
+	 * @return array{show_in_rest: bool, annotations: array{readonly: bool, destructive: bool, idempotent: bool, open_world: bool}, mcp: array{public: bool}}
 	 */
 	private static function write_meta( bool $idempotent ): array {
 		return array(
@@ -651,6 +653,7 @@ final class Outpost_Abilities {
 				'readonly'    => false,
 				'destructive' => false,
 				'idempotent'  => $idempotent,
+				'open_world'  => false,
 			),
 			'mcp'          => array( 'public' => false ),
 		);
