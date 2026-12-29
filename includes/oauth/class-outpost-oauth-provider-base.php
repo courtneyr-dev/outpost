@@ -237,13 +237,40 @@ abstract class Outpost_OAuth_Provider_Base {
 				)
 			);
 		}
-		if ( empty( $decoded['access_token'] ) ) {
+		// The token must be a string: an array, number or boolean under
+		// `access_token` is no token, and a cast would store one (R-11).
+		if ( empty( $decoded['access_token'] ) || ! is_string( $decoded['access_token'] ) ) {
 			return new \WP_Error(
 				'outpost_oauth_token_missing',
 				__( 'OAuth token endpoint returned no access_token.', 'outpost-mobile-publishing' )
 			);
 		}
+		// The two optional fields this class reads back later. One of the
+		// wrong type is left out, which refresh_access_token() and
+		// is_expired() already treat as not sent.
+		if ( isset( $decoded['refresh_token'] ) && ! is_string( $decoded['refresh_token'] ) ) {
+			unset( $decoded['refresh_token'] );
+		}
+		if ( isset( $decoded['expires_in'] ) && ! self::is_seconds( $decoded['expires_in'] ) ) {
+			unset( $decoded['expires_in'] );
+		}
 		return $decoded;
+	}
+
+	/**
+	 * Whether a token response's `expires_in` is a number of seconds: an
+	 * integer, or a float or numeric string that an integer can hold.
+	 *
+	 * @param mixed $value Decoded `expires_in`.
+	 */
+	private static function is_seconds( $value ): bool {
+		if ( is_int( $value ) ) {
+			return true;
+		}
+		if ( is_string( $value ) && is_numeric( $value ) ) {
+			$value = (float) $value;
+		}
+		return is_float( $value ) && is_finite( $value ) && abs( $value ) < PHP_INT_MAX;
 	}
 
 	/**

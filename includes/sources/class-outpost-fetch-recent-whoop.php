@@ -105,10 +105,10 @@ final class Outpost_Fetch_Recent_Whoop {
 		// from each record's time, which stays in this function.
 		$entries = array();
 		foreach ( $cycles as $cycle ) {
-			$entries[] = array( self::sort_key( (string) ( $cycle['start'] ?? '' ) ), self::map_cycle_item( $cycle ) );
+			$entries[] = array( self::sort_key( Outpost_Provider_Record::date_time( $cycle, 'start' ) ?? '' ), self::map_cycle_item( $cycle ) );
 		}
 		foreach ( $recoveries as $recovery ) {
-			$entries[] = array( self::sort_key( (string) ( $recovery['created_at'] ?? '' ) ), self::map_recovery_item( $recovery ) );
+			$entries[] = array( self::sort_key( Outpost_Provider_Record::date_time( $recovery, 'created_at' ) ?? '' ), self::map_recovery_item( $recovery ) );
 		}
 		usort(
 			$entries,
@@ -153,10 +153,11 @@ final class Outpost_Fetch_Recent_Whoop {
 	 * @return array<string,mixed>
 	 */
 	public static function map_cycle_item( array $cycle ): array {
+		// A field of the wrong JSON type reads as absent (R-11).
 		$score         = self::extract_score( $cycle, 'strain' );
 		$score_rounded = $score > 0 ? round( $score, 1 ) : 0.0;
-		$start_at      = isset( $cycle['start'] ) ? (string) $cycle['start'] : '';
-		$id            = isset( $cycle['id'] ) ? (string) $cycle['id'] : wp_hash( 'outpost-fetch-recent|' . $start_at );
+		$start_at      = Outpost_Provider_Record::date_time( $cycle, 'start' ) ?? '';
+		$id            = Outpost_Provider_Record::id( $cycle, 'id' ) ?? wp_hash( 'outpost-fetch-recent|' . $start_at );
 
 		$title = $score_rounded > 0
 			? sprintf(
@@ -193,10 +194,11 @@ final class Outpost_Fetch_Recent_Whoop {
 	 * @return array<string,mixed>
 	 */
 	public static function map_recovery_item( array $recovery ): array {
+		// A field of the wrong JSON type reads as absent (R-11).
 		$score     = self::extract_score( $recovery, 'recovery_score' );
 		$score_int = $score > 0 ? (int) round( $score ) : 0;
-		$created   = isset( $recovery['created_at'] ) ? (string) $recovery['created_at'] : '';
-		$cycle_id  = isset( $recovery['cycle_id'] ) ? (string) $recovery['cycle_id'] : '';
+		$created   = Outpost_Provider_Record::date_time( $recovery, 'created_at' ) ?? '';
+		$cycle_id  = Outpost_Provider_Record::id( $recovery, 'cycle_id' ) ?? '';
 
 		$day = self::short_date( $created );
 
@@ -238,18 +240,14 @@ final class Outpost_Fetch_Recent_Whoop {
 	/**
 	 * Extract a score from WHOOP's nested response shape. Cycles have
 	 * `score.strain`; recoveries have `score.recovery_score`. Both may
-	 * appear at the top level on older API revisions.
+	 * appear at the top level on older API revisions. A value that is not
+	 * a number reads as absent, so the next place is tried (R-11).
 	 *
 	 * @param array<string,mixed> $record Cycle or recovery record.
 	 */
 	private static function extract_score( array $record, string $field ): float {
-		if ( isset( $record['score'] ) && is_array( $record['score'] ) && isset( $record['score'][ $field ] ) ) {
-			return (float) $record['score'][ $field ];
-		}
-		if ( isset( $record[ $field ] ) ) {
-			return (float) $record[ $field ];
-		}
-		return 0.0;
+		$nested = isset( $record['score'] ) && is_array( $record['score'] ) ? Outpost_Provider_Record::number( $record['score'], $field ) : null;
+		return $nested ?? Outpost_Provider_Record::number( $record, $field ) ?? 0.0;
 	}
 
 	/**

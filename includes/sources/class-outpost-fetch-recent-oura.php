@@ -120,10 +120,10 @@ final class Outpost_Fetch_Recent_Oura {
 		// from each record's start time, which stays in this function.
 		$entries = array();
 		foreach ( $workouts as $workout ) {
-			$entries[] = array( self::sort_key( (string) ( $workout['start_datetime'] ?? '' ) ), self::map_workout_item( $workout ) );
+			$entries[] = array( self::sort_key( Outpost_Provider_Record::date_time( $workout, 'start_datetime' ) ?? '' ), self::map_workout_item( $workout ) );
 		}
 		foreach ( $sleep as $night ) {
-			$entries[] = array( self::sort_key( (string) ( $night['bedtime_start'] ?? $night['day'] ?? '' ) ), self::map_sleep_item( $night ) );
+			$entries[] = array( self::sort_key( Outpost_Provider_Record::date_time( $night, 'bedtime_start' ) ?? Outpost_Provider_Record::day( $night, 'day' ) ?? '' ), self::map_sleep_item( $night ) );
 		}
 		usort(
 			$entries,
@@ -168,13 +168,15 @@ final class Outpost_Fetch_Recent_Oura {
 	 * @return array<string,mixed>
 	 */
 	public static function map_workout_item( array $workout ): array {
-		$activity    = isset( $workout['activity'] ) ? ucfirst( str_replace( '_', ' ', (string) $workout['activity'] ) ) : __( 'Workout', 'outpost-mobile-publishing' );
-		$distance_m  = isset( $workout['distance'] ) ? (float) $workout['distance'] : 0.0;
-		$distance_km = $distance_m > 0 ? round( $distance_m / 1000, 1 ) : 0.0;
-		$kcal        = isset( $workout['calories'] ) ? (int) round( (float) $workout['calories'] ) : 0;
-		$start_at    = isset( $workout['start_datetime'] ) ? (string) $workout['start_datetime'] : '';
-		$duration_s  = self::seconds_between( $start_at, isset( $workout['end_datetime'] ) ? (string) $workout['end_datetime'] : '' );
-		$duration_m  = $duration_s > 0 ? (int) round( $duration_s / 60 ) : 0;
+		// A field of the wrong JSON type reads as absent (R-11).
+		$activity_slug = Outpost_Provider_Record::text( $workout, 'activity' );
+		$activity      = null !== $activity_slug ? ucfirst( str_replace( '_', ' ', $activity_slug ) ) : __( 'Workout', 'outpost-mobile-publishing' );
+		$distance_m    = Outpost_Provider_Record::number( $workout, 'distance' ) ?? 0.0;
+		$distance_km   = $distance_m > 0 ? round( $distance_m / 1000, 1 ) : 0.0;
+		$kcal          = (int) round( Outpost_Provider_Record::number( $workout, 'calories' ) ?? 0.0 );
+		$start_at      = Outpost_Provider_Record::date_time( $workout, 'start_datetime' ) ?? '';
+		$duration_s    = self::seconds_between( $start_at, Outpost_Provider_Record::date_time( $workout, 'end_datetime' ) ?? '' );
+		$duration_m    = $duration_s > 0 ? (int) round( $duration_s / 60 ) : 0;
 
 		$title = $distance_km > 0
 			? sprintf(
@@ -220,7 +222,7 @@ final class Outpost_Fetch_Recent_Oura {
 		$content = '<p>' . esc_html( $post_title ) . '</p>';
 
 		return array(
-			'id'           => isset( $workout['id'] ) ? 'oura-workout-' . (string) $workout['id'] : 'oura-workout-' . wp_hash( 'outpost-fetch-recent|' . $start_at ),
+			'id'           => 'oura-workout-' . ( Outpost_Provider_Record::id( $workout, 'id' ) ?? wp_hash( 'outpost-fetch-recent|' . $start_at ) ),
 			'title'        => $title,
 			'subtitle'     => implode( ', ', $subtitle_parts ),
 			'icon_url'     => null,
@@ -231,7 +233,7 @@ final class Outpost_Fetch_Recent_Oura {
 				'title'                  => $post_title,
 				'content'                => $content,
 				'post_meta'              => array(
-					'_outpost_oura_activity'   => isset( $workout['activity'] ) ? (string) $workout['activity'] : '',
+					'_outpost_oura_activity'   => $activity_slug ?? '',
 					'_outpost_oura_duration_s' => (string) $duration_s,
 					'_outpost_oura_distance_m' => (string) $distance_m,
 					'_outpost_oura_calories'   => (string) $kcal,
@@ -246,12 +248,13 @@ final class Outpost_Fetch_Recent_Oura {
 	 * @return array<string,mixed>
 	 */
 	public static function map_sleep_item( array $sleep ): array {
-		$day     = isset( $sleep['day'] ) ? (string) $sleep['day'] : '';
-		$total_s = isset( $sleep['total_sleep_duration'] ) ? (int) $sleep['total_sleep_duration'] : 0;
-		$score   = isset( $sleep['readiness']['score'] )
-			? (int) $sleep['readiness']['score']
-			: ( isset( $sleep['score'] ) ? (int) $sleep['score'] : 0 );
-		$bedtime = isset( $sleep['bedtime_start'] ) ? (string) $sleep['bedtime_start'] : '';
+		// A field of the wrong JSON type reads as absent (R-11). The score is
+		// `readiness.score` when that is a number, else the top-level `score`.
+		$day       = Outpost_Provider_Record::day( $sleep, 'day' ) ?? '';
+		$total_s   = (int) ( Outpost_Provider_Record::number( $sleep, 'total_sleep_duration' ) ?? 0.0 );
+		$readiness = isset( $sleep['readiness'] ) && is_array( $sleep['readiness'] ) ? $sleep['readiness'] : array();
+		$score     = (int) ( Outpost_Provider_Record::number( $readiness, 'score' ) ?? Outpost_Provider_Record::number( $sleep, 'score' ) ?? 0.0 );
+		$bedtime   = Outpost_Provider_Record::date_time( $sleep, 'bedtime_start' ) ?? '';
 
 		$hours = $total_s > 0 ? round( $total_s / 3600, 1 ) : 0.0;
 
@@ -280,7 +283,7 @@ final class Outpost_Fetch_Recent_Oura {
 		$content = '<p>' . esc_html( $title ) . '</p>';
 
 		return array(
-			'id'           => isset( $sleep['id'] ) ? 'oura-sleep-' . (string) $sleep['id'] : 'oura-sleep-' . md5( $day ),
+			'id'           => 'oura-sleep-' . ( Outpost_Provider_Record::id( $sleep, 'id' ) ?? md5( $day ) ),
 			'title'        => $title,
 			'subtitle'     => implode( ', ', $subtitle_parts ),
 			'icon_url'     => null,

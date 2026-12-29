@@ -2,7 +2,7 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Outpost Mobile Publishing 1.1.3\n"
+"Project-Id-Version: Outpost Mobile Publishing 1.1.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/outpost-mobile-publishing\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1300,7 +1300,7 @@ msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:413
-#: outpost.php:668
+#: outpost.php:670
 #, php-format
 msgid "Install %s"
 msgstr ""
@@ -1313,14 +1313,14 @@ msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:428
-#: outpost.php:653
+#: outpost.php:655
 #, php-format
 msgid "Activate %s"
 msgstr ""
 
 #. translators: %s: plugin name.
 #: includes/class-pwa-shell.php:433
-#: outpost.php:658
+#: outpost.php:660
 #, php-format
 msgid "Outpost needs the %s plugin to be activated before the composer can run."
 msgstr ""
@@ -1352,7 +1352,7 @@ msgstr ""
 
 #. translators: 1: minimum WP version, 2: minimum PHP version.
 #: includes/class-pwa-shell.php:491
-#: outpost.php:716
+#: outpost.php:718
 #, php-format
 msgid "Outpost requires WordPress %1$s or newer and PHP %2$s or newer."
 msgstr ""
@@ -1788,15 +1788,15 @@ msgstr ""
 msgid "OAuth token exchange failed (HTTP %d)."
 msgstr ""
 
-#: includes/oauth/class-outpost-oauth-provider-base.php:243
+#: includes/oauth/class-outpost-oauth-provider-base.php:245
 msgid "OAuth token endpoint returned no access_token."
 msgstr ""
 
-#: includes/oauth/class-outpost-oauth-provider-base.php:333
+#: includes/oauth/class-outpost-oauth-provider-base.php:360
 msgid "No refresh_token stored — reconnect this provider."
 msgstr ""
 
-#: includes/oauth/class-outpost-oauth-provider-base.php:391
+#: includes/oauth/class-outpost-oauth-provider-base.php:418
 msgid "This provider does not implement connection verification."
 msgstr ""
 
@@ -2151,98 +2151,98 @@ msgstr ""
 msgid "Some platforms (such as scholarly databases) use API keys instead of OAuth. Add keys here for the platforms you use."
 msgstr ""
 
-#: includes/sources/class-outpost-fetch-recent-oura.php:171
+#: includes/sources/class-outpost-fetch-recent-oura.php:173
 msgid "Workout"
 msgstr ""
 
 #. translators: 1: activity name, 2: distance in km.
-#: includes/sources/class-outpost-fetch-recent-oura.php:182
+#: includes/sources/class-outpost-fetch-recent-oura.php:184
 #, php-format
 msgid "Workout — %1$s, %2$s km"
 msgstr ""
 
 #. translators: %s: activity name.
-#: includes/sources/class-outpost-fetch-recent-oura.php:188
-#: includes/sources/class-outpost-fetch-recent-oura.php:217
+#: includes/sources/class-outpost-fetch-recent-oura.php:190
+#: includes/sources/class-outpost-fetch-recent-oura.php:219
 #, php-format
 msgid "Workout — %s"
 msgstr ""
 
 #. translators: %d: duration in minutes.
-#: includes/sources/class-outpost-fetch-recent-oura.php:199
+#: includes/sources/class-outpost-fetch-recent-oura.php:201
 #, php-format
 msgid "%d min"
 msgstr ""
 
 #. translators: %d: calories.
-#: includes/sources/class-outpost-fetch-recent-oura.php:206
+#: includes/sources/class-outpost-fetch-recent-oura.php:208
 #, php-format
 msgid "%d kcal"
 msgstr ""
 
 #. translators: %s: date.
-#: includes/sources/class-outpost-fetch-recent-oura.php:260
+#: includes/sources/class-outpost-fetch-recent-oura.php:263
 #, php-format
 msgid "Sleep — %s"
 msgstr ""
 
-#: includes/sources/class-outpost-fetch-recent-oura.php:261
+#: includes/sources/class-outpost-fetch-recent-oura.php:264
 msgid "recent"
 msgstr ""
 
 #. translators: %s: hours of sleep.
-#: includes/sources/class-outpost-fetch-recent-oura.php:268
+#: includes/sources/class-outpost-fetch-recent-oura.php:271
 #, php-format
 msgid "%s hours"
 msgstr ""
 
 #. translators: %d: sleep score.
-#: includes/sources/class-outpost-fetch-recent-oura.php:275
+#: includes/sources/class-outpost-fetch-recent-oura.php:278
 #, php-format
 msgid "score: %d"
 msgstr ""
 
 #. translators: 1: sport name, 2: distance in km.
-#: includes/sources/class-outpost-fetch-recent-polar.php:277
+#: includes/sources/class-outpost-fetch-recent-polar.php:279
 #, php-format
 msgid "Training — %1$s, %2$s km"
 msgstr ""
 
 #. translators: 1: sport name, 2: duration in minutes.
-#: includes/sources/class-outpost-fetch-recent-polar.php:286
+#: includes/sources/class-outpost-fetch-recent-polar.php:288
 #, php-format
 msgid "Training — %1$s, %2$d min"
 msgstr ""
 
 #. translators: %s: sport name.
-#: includes/sources/class-outpost-fetch-recent-polar.php:292
-#: includes/sources/class-outpost-fetch-recent-polar.php:305
+#: includes/sources/class-outpost-fetch-recent-polar.php:294
+#: includes/sources/class-outpost-fetch-recent-polar.php:307
 #, php-format
 msgid "Training — %s"
 msgstr ""
 
-#: includes/sources/class-outpost-fetch-recent-polar.php:296
+#: includes/sources/class-outpost-fetch-recent-polar.php:298
 msgid "Training"
 msgstr ""
 
 #. translators: %s: strain score (X.X).
-#: includes/sources/class-outpost-fetch-recent-whoop.php:164
+#: includes/sources/class-outpost-fetch-recent-whoop.php:165
 #, php-format
 msgid "Cycle — Strain %s/21"
 msgstr ""
 
-#: includes/sources/class-outpost-fetch-recent-whoop.php:167
+#: includes/sources/class-outpost-fetch-recent-whoop.php:168
 msgid "Cycle"
 msgstr ""
 
 #. translators: 1: date, 2: recovery percent.
-#: includes/sources/class-outpost-fetch-recent-whoop.php:206
+#: includes/sources/class-outpost-fetch-recent-whoop.php:208
 #, php-format
 msgid "Recovery — %1$s, %2$d%%"
 msgstr ""
 
 #. translators: %s: date.
-#: includes/sources/class-outpost-fetch-recent-whoop.php:212
+#: includes/sources/class-outpost-fetch-recent-whoop.php:214
 #, php-format
 msgid "Recovery — %s"
 msgstr ""
@@ -2424,13 +2424,13 @@ msgid "YouTube"
 msgstr ""
 
 #. translators: %s: plugin name.
-#: outpost.php:673
+#: outpost.php:675
 #, php-format
 msgid "Outpost requires the %s plugin. Install it from WordPress.org to continue."
 msgstr ""
 
 #. translators: %s: installed Micropub plugin version.
-#: outpost.php:836
+#: outpost.php:838
 #, php-format
 msgid "Outpost: the installed Micropub plugin (version %s) can report success for posts that failed to save. Update Micropub to 2.5.1 or newer so failed posts show a real error instead."
 msgstr ""
