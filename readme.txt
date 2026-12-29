@@ -107,7 +107,7 @@ Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett),
 
 = 1.1.4 =
 
-* **Sign-in.** Outpost rejects invalid tokens. [Sign in with IndieAuth](https://courtneyr-dev.github.io/outpost/getting-started/#2-sign-in-with-indieauth).
+* **Connected accounts.** Outpost rejects replies without a text access token. [OAuth connection settings](https://courtneyr-dev.github.io/outpost/settings/#oauth-connections).
 * **Health data.** Outpost skips malformed Oura, WHOOP and Polar fields.
 
 = 1.1.3 =
