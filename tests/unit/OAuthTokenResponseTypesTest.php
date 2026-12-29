@@ -145,10 +145,12 @@ final class OAuthTokenResponseTypesTest extends TestCase {
 	 */
 	public static function optional_fields_of_the_wrong_type(): array {
 		return array(
+			'refresh_token: null'                 => array( 'refresh_token', 'null' ),
 			'refresh_token: a list'               => array( 'refresh_token', '["a","b"]' ),
 			'refresh_token: an object'            => array( 'refresh_token', '{"value":"fresh-refresh"}' ),
 			'refresh_token: true'                 => array( 'refresh_token', 'true' ),
 			'refresh_token: a number'             => array( 'refresh_token', '12345' ),
+			'expires_in: null'                    => array( 'expires_in', 'null' ),
 			'expires_in: a list'                  => array( 'expires_in', '[3600]' ),
 			'expires_in: an object'               => array( 'expires_in', '{"seconds":3600}' ),
 			'expires_in: true'                    => array( 'expires_in', 'true' ),

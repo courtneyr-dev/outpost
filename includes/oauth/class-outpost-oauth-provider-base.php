@@ -248,10 +248,10 @@ abstract class Outpost_OAuth_Provider_Base {
 		// The two optional fields this class reads back later. One of the
 		// wrong type is left out, which refresh_access_token() and
 		// is_expired() already treat as not sent.
-		if ( isset( $decoded['refresh_token'] ) && ! is_string( $decoded['refresh_token'] ) ) {
+		if ( array_key_exists( 'refresh_token', $decoded ) && ! is_string( $decoded['refresh_token'] ) ) {
 			unset( $decoded['refresh_token'] );
 		}
-		if ( isset( $decoded['expires_in'] ) && ! self::is_seconds( $decoded['expires_in'] ) ) {
+		if ( array_key_exists( 'expires_in', $decoded ) && ! self::is_seconds( $decoded['expires_in'] ) ) {
 			unset( $decoded['expires_in'] );
 		}
 		return $decoded;
