@@ -86,7 +86,7 @@
     "@wordpress/i18n": "^7.3.0",
     "@wordpress/icons": "^10.21.0",
     "@wordpress/plugins": "^7.45.0",
-    "@wordpress/scripts": "35.0.0",
+    "@wordpress/scripts": "38.0.1",
     "ajv": "^8.20.0",
     "eslint": "^9.13.0",
     "eslint-plugin-react": "^7.37.5",
