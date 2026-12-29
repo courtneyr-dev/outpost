@@ -14,11 +14,11 @@ Publish WordPress posts, replies and photos from your phone. Queue posts offline
 
 == Description ==
 
-Publish from the /post/ web app on your WordPress site with IndieAuth and Micropub. Syndicate to selected services (POSSE).
+Write at /post/ on your site. Share to selected services (POSSE).
 
 * Modes: Post, Reply, Doing, Life, Photo (alt text required), and Recipe.
-* Install the PWA on your home screen. Drafts and offline posts stay on your device for your account.
-* Review Android and Apple Shortcut shares before choosing Use or Discard.
+* Your drafts and offline queue stay on this device, under your account.
+* Review Android and Apple Shortcut shares. Choose Use or Discard.
 
 [Outpost guide](https://courtneyr-dev.github.io/outpost/).
 
@@ -29,9 +29,8 @@ Publish from the /post/ web app on your WordPress site with IndieAuth and Microp
 
 == Installation ==
 
-1. Activate IndieAuth and Micropub.
-2. Activate Outpost.
-3. Visit /post/ on your phone, sign in with your site address and add it to your home screen.
+1. Activate IndieAuth and Micropub, then Outpost.
+2. On your phone, open /post/, sign in with your site address and add it to your home screen.
 
 Optional integrations include Post Kinds for IndieWeb, Syndication Links, Post Formats for Block Themes, Link Extension for XFN and Yoast SEO.
 
@@ -39,11 +38,11 @@ Optional integrations include Post Kinds for IndieWeb, Syndication Links, Post F
 
 = Sign-in fails on my host =
 
-Some managed hosts strip the Authorization header that Micropub sign-in needs. The documentation lists the fixes.
+Check whether your host strips the Authorization header Micropub needs.
 
 = Does it work when WordPress is in a subdirectory? =
 
-Not yet. The composer lives at `/post/` and calls `/wp-json/` from the root of your domain, so Outpost needs WordPress at that root and any permalink setting except Plain.
+No. WordPress must serve `/post/` and `/wp-json/` at the domain root. Use any permalink setting except Plain.
 
 == External services ==
 
@@ -104,13 +103,19 @@ Builds on IndieWeb Press This (Matthias Pfefferle, David Shanske, Ryan Barrett),
 
 == Changelog ==
 
+### Outpost 1.1
+
 = 1.1.4 =
-* Ignore malformed Oura, WHOOP and Polar fields. Reject invalid sign-in tokens.
+
+* **Sign-in.** Outpost rejects invalid tokens. [Sign in with IndieAuth](https://courtneyr-dev.github.io/outpost/getting-started/#2-sign-in-with-indieauth).
+* **Health data.** Outpost skips malformed Oura, WHOOP and Polar fields.
 
 = 1.1.3 =
-* Cache the appearance script and token stylesheet for the first offline launch.
+
+* **Offline launch.** The first offline launch uses a cached appearance script and stylesheet.
 
 = 1.1.2 =
-* Respect post passwords on copy links. Fix ActivityPub galleries and draft loading. Clarify sharing and builds.
+
+* **Sharing.** Copy links respect passwords. Fixed ActivityPub galleries and draft loading. Revised the sharing and build instructions.
 
 [Earlier releases](https://github.com/courtneyr-dev/outpost/blob/main/CHANGELOG.md)
