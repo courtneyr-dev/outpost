@@ -19,6 +19,7 @@ Outpost adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Reply, Like and Repost bookmarklets open the composer with their own type selected, and the page's title and selected text arrive with its address. All of them opened as Bookmark with only the address.
 - "Copy source" on the Outpost admin screen goes back to its label after two quick clicks. It stayed on "Copied!" until the page was reloaded.
 - The Reply form clears its title after a post is saved offline. The old title stayed in the form and went out with the next post.
+- Outpost treats malformed fields in Oura, WHOOP and Polar records as missing. A list in the distance field used to add a meter to a workout. Outpost also rejects sign-in responses that lack a text access token and ignores invalid refresh tokens and expiry values.
 
 ## [1.1.0] - 2026-12-10
 

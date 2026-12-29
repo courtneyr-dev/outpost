@@ -151,8 +151,9 @@ final class Outpost_Fetch_Recent_Polar {
 			if ( null === $exercise ) {
 				continue;
 			}
-			$start     = isset( $exercise['start-time'] ) ? strtotime( (string) $exercise['start-time'] ) : false;
-			$entries[] = array( false === $start ? 0 : $start, self::map_exercise_item( $exercise, (string) $url ) );
+			$start_time = Outpost_Provider_Record::date_time( $exercise, 'start-time' );
+			$start      = null !== $start_time ? strtotime( $start_time ) : false;
+			$entries[]  = array( false === $start ? 0 : $start, self::map_exercise_item( $exercise, (string) $url ) );
 			if ( count( $entries ) >= $count ) {
 				break;
 			}
@@ -184,13 +185,15 @@ final class Outpost_Fetch_Recent_Polar {
 		// Polar returns either a JSON body with `transaction-id` or a
 		// Location header pointing to the transaction. We accept the
 		// JSON path; integration tests that exercise the redirect-only
-		// path can extend this method later.
-		if ( isset( $response['transaction-id'] ) ) {
-			return (string) $response['transaction-id'];
+		// path can extend this method later. An id of the wrong JSON type
+		// reads as absent, so no transaction is opened with it (R-11).
+		$txn = Outpost_Provider_Record::id( $response, 'transaction-id' );
+		if ( null !== $txn ) {
+			return $txn;
 		}
 		// Some Polar revisions nest under a `transaction` key.
-		if ( isset( $response['transaction']['id'] ) ) {
-			return (string) $response['transaction']['id'];
+		if ( isset( $response['transaction'] ) && is_array( $response['transaction'] ) ) {
+			return Outpost_Provider_Record::id( $response['transaction'], 'id' );
 		}
 		return null;
 	}
@@ -261,13 +264,12 @@ final class Outpost_Fetch_Recent_Polar {
 	 * @return array<string,mixed>
 	 */
 	public static function map_exercise_item( array $exercise, string $exercise_url ): array {
-		$sport      = isset( $exercise['sport'] )
-			? ucwords( strtolower( str_replace( '_', ' ', (string) $exercise['sport'] ) ) )
-			: '';
-		$start      = isset( $exercise['start-time'] ) ? (string) $exercise['start-time'] : '';
-		$distance_m = isset( $exercise['distance'] ) ? (float) $exercise['distance'] : 0.0;
-		$duration   = isset( $exercise['duration'] ) ? (string) $exercise['duration'] : ''; // ISO 8601 duration "PT45M30S".
-		$id         = isset( $exercise['id'] ) ? (string) $exercise['id'] : md5( $exercise_url );
+		// A field of the wrong JSON type reads as absent (R-11).
+		$sport      = ucwords( strtolower( str_replace( '_', ' ', Outpost_Provider_Record::text( $exercise, 'sport' ) ?? '' ) ) );
+		$start      = Outpost_Provider_Record::date_time( $exercise, 'start-time' ) ?? '';
+		$distance_m = Outpost_Provider_Record::number( $exercise, 'distance' ) ?? 0.0;
+		$duration   = Outpost_Provider_Record::text( $exercise, 'duration' ) ?? ''; // ISO 8601 duration "PT45M30S".
+		$id         = Outpost_Provider_Record::id( $exercise, 'id' ) ?? md5( $exercise_url );
 
 		$distance_km = $distance_m > 0 ? round( $distance_m / 1000, 1 ) : 0.0;
 
