@@ -59,6 +59,8 @@ It needs two plugins, [IndieAuth](https://wordpress.org/plugins/indieauth/) and 
 
 More screens in the [screenshot gallery](https://courtneyr-dev.github.io/outpost/screenshots/).
 
+I could post from my phone in a social app faster than I could publish on my own site. [Why the apps kept winning](https://courtneyr.dev/2026/09/01/post-to-wordpress-from-phone/) explains what got in the way.
+
 ## Why this exists
 
 Mobile posting on a self-hosted WordPress site in 2026 is broken unless you accept Jetpack auth, which is a non-starter for IndieWeb-aligned users. Outpost replaces the mobile composer with a real PWA served from your own domain, using Micropub as the API and IndieAuth for browser-side auth.
